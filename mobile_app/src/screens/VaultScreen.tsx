@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { buildPayloadPreviewLines } from '../logic/stealthSequences';
+import { checkBackendHealth } from '../services/api';
 import { radius, spacing, themes } from '../theme/tokens';
 import type {
   AppSettings,
@@ -31,6 +32,8 @@ const SENSITIVITY_LEVELS: readonly SensitivityLevel[] = [
 interface VaultScreenProps {
   readonly mode: 'real' | 'coercion';
   readonly settings: AppSettings;
+  readonly activeEmergencyId: string | null;
+  readonly chunksUploaded: number;
   readonly onClose: () => void;
   readonly onUpdateSettings: (patch: Partial<AppSettings>) => void;
   readonly onAddKeyword: (word: string) => boolean;
@@ -38,12 +41,15 @@ interface VaultScreenProps {
   readonly onAddContact: (contact: Omit<EmergencyContact, 'id'>) => boolean;
   readonly onRemoveContact: (id: string) => void;
   readonly onTriggerManualTest: () => void;
+  readonly onResolveRealEmergency: () => void;
   readonly onActivatePocketMode: () => void;
 }
 
 export function VaultScreen({
   mode,
   settings,
+  activeEmergencyId,
+  chunksUploaded,
   onClose,
   onUpdateSettings,
   onAddKeyword,
@@ -51,6 +57,7 @@ export function VaultScreen({
   onAddContact,
   onRemoveContact,
   onTriggerManualTest,
+  onResolveRealEmergency,
   onActivatePocketMode,
 }: VaultScreenProps) {
   const [keywordInput, setKeywordInput] = useState('');
@@ -160,7 +167,16 @@ export function VaultScreen({
 
   const handleManualTestPress = () => {
     onTriggerManualTest();
-    showBanner('Alerta de prueba registrada en silencio');
+    showBanner('Alerta de prueba enviada en silencio');
+  };
+
+  const handleCheckBackendPress = async () => {
+    const ok = await checkBackendHealth(settings.backendUrl);
+    showBanner(
+      ok
+        ? 'Conexión con servidor verificada (OK)'
+        : 'Sin respuesta del servidor (revisa URL)'
+    );
   };
 
   return (
@@ -199,6 +215,30 @@ export function VaultScreen({
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
+          {/* Active Emergency Resolution (Real Vault Only) */}
+          {activeEmergencyId ? (
+            <View style={[styles.card, { borderColor: V.danger }]}>
+              <Text style={[styles.cardTitle, { color: '#FCA5A5' }]}>
+                Alerta activa en curso
+              </Text>
+              <Text style={[styles.rowDesc, { marginTop: spacing.xs }]}>
+                ID: {activeEmergencyId} · Bloques de audio enviados:{' '}
+                {chunksUploaded}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  onResolveRealEmergency();
+                  showBanner('Emergencia finalizada correctamente');
+                }}
+                style={[styles.primaryBtn, { marginTop: spacing.sm, backgroundColor: V.success }]}
+              >
+                <Text style={styles.primaryBtnText}>
+                  Estoy a salvo · Finalizar alerta
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           {/* Role selector */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Rol del dispositivo</Text>
@@ -564,6 +604,41 @@ export function VaultScreen({
               </Pressable>
               <Pressable onPress={handleManualTestPress} style={styles.dangerBtn}>
                 <Text style={styles.dangerBtnText}>Probar alerta</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Backend VPS Config */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Servidor Backend (VPS)</Text>
+            <Text style={[styles.rowDesc, { marginTop: spacing.xs }]}>
+              URL pública de DigitalOcean y usuario vinculado:
+            </Text>
+            <TextInput
+              value={settings.backendUrl}
+              onChangeText={(backendUrl) => onUpdateSettings({ backendUrl })}
+              placeholder="https://aegis.example.com"
+              placeholderTextColor={V.textSecondary}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              style={[styles.input, { marginTop: spacing.sm }]}
+            />
+            <View style={styles.inputRow}>
+              <TextInput
+                value={settings.userId}
+                onChangeText={(userId) => onUpdateSettings({ userId })}
+                placeholder="usr_demo_01"
+                placeholderTextColor={V.textSecondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.input}
+              />
+              <Pressable
+                onPress={handleCheckBackendPress}
+                style={styles.secondaryBtn}
+              >
+                <Text style={styles.secondaryBtnText}>Probar</Text>
               </Pressable>
             </View>
           </View>

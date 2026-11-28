@@ -2,13 +2,14 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PocketModeOverlay } from './src/components/PocketModeOverlay';
+import { useEmergencyPipeline } from './src/hooks/useEmergencyPipeline';
 import { useKinematicSensors } from './src/hooks/useKinematicSensors';
 import { useVaultSecurity } from './src/hooks/useVaultSecurity';
 import { ChromaTapScreen } from './src/screens/ChromaTapScreen';
 import { VaultScreen } from './src/screens/VaultScreen';
 import type { KinematicTriggerEvent } from './src/sensors/kinematicDsp';
 import { useAppSettings } from './src/state/useAppSettings';
-import type { SilentEvent, VaultMode } from './src/types/app';
+import type { VaultMode } from './src/types/app';
 
 export default function App() {
   const {
@@ -24,10 +25,13 @@ export default function App() {
   const [vaultMode, setVaultMode] = useState<VaultMode>('closed');
   const [pocketModeActive, setPocketModeActive] = useState(false);
   const [stealthPulseCount, setStealthPulseCount] = useState(0);
-  const [, setSilentEvents] = useState<readonly SilentEvent[]>([]);
 
   const handleCloseVault = useCallback(() => {
     setVaultMode('closed');
+  }, []);
+
+  const handleSilentPulse = useCallback(() => {
+    setStealthPulseCount((count) => count + 1);
   }, []);
 
   useVaultSecurity({
@@ -35,34 +39,45 @@ export default function App() {
     onForceCloseVault: handleCloseVault,
   });
 
-  const recordSilentEvent = useCallback(
-    (
-      triggerType: SilentEvent['triggerType'],
-      coercionDetected: boolean,
-      details: string
-    ) => {
-      const event: SilentEvent = {
-        id: `evt-${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        triggerType,
-        coercionDetected,
-        details,
-      };
-      setSilentEvents((prev) => [event, ...prev].slice(0, 25));
-      setStealthPulseCount((count) => count + 1);
-    },
-    []
-  );
+  const {
+    activeEmergencyId,
+    chunksUploaded,
+    startEmergency,
+    resolveRealEmergency,
+    sendCoercionDuress,
+  } = useEmergencyPipeline({
+    settings,
+    pocketModeActive,
+    onSilentPulse: handleSilentPulse,
+  });
 
   const handleKinematicTrigger = useCallback(
     (event: KinematicTriggerEvent) => {
-      recordSilentEvent(
-        event.type,
-        false,
-        `On-device DSP ${event.type} (${JSON.stringify(event.metrics)})`
-      );
+      const intervals =
+        event.type === 'TACTILE_3_TAP' &&
+        typeof event.metrics.dt1Ms === 'number' &&
+        typeof event.metrics.dt2Ms === 'number'
+          ? [event.metrics.dt1Ms, event.metrics.dt2Ms]
+          : undefined;
+
+      const accelRms =
+        event.type === 'KINEMATIC_STRUGGLE'
+          ? Math.max(
+              event.metrics.rmsX ?? 0,
+              event.metrics.rmsY ?? 0,
+              event.metrics.rmsZ ?? 0
+            )
+          : null;
+
+      void startEmergency({
+        triggerType: event.type,
+        confidence: event.confidence,
+        coercionDetected: false,
+        tactileIntervalsMs: intervals,
+        accelRms,
+      });
     },
-    [recordSilentEvent]
+    [startEmergency]
   );
 
   useKinematicSensors({
@@ -79,21 +94,17 @@ export default function App() {
   }, []);
 
   const handleOpenCoercionVault = useCallback(() => {
-    recordSilentEvent(
-      'COERCION_SEQUENCE',
-      true,
-      'Duress sequence 4 -> 2 -> 3 -> 1 entered on idle pads'
-    );
+    void sendCoercionDuress();
     setVaultMode('coercion');
-  }, [recordSilentEvent]);
+  }, [sendCoercionDuress]);
 
   const handleTriggerManualTest = useCallback(() => {
-    recordSilentEvent(
-      'MANUAL_TEST',
-      false,
-      `Manual test alert (${settings.contacts.length} contacts)`
-    );
-  }, [recordSilentEvent, settings.contacts.length]);
+    void startEmergency({
+      triggerType: 'MANUAL_TEST',
+      confidence: 1.0,
+      coercionDetected: false,
+    });
+  }, [startEmergency]);
 
   const handleActivatePocketMode = useCallback(() => {
     setVaultMode('closed');
@@ -127,6 +138,8 @@ export default function App() {
         <VaultScreen
           mode={vaultMode}
           settings={settings}
+          activeEmergencyId={activeEmergencyId}
+          chunksUploaded={chunksUploaded}
           onClose={handleCloseVault}
           onUpdateSettings={updateSettings}
           onAddKeyword={addKeyword}
@@ -134,6 +147,7 @@ export default function App() {
           onAddContact={addContact}
           onRemoveContact={removeContact}
           onTriggerManualTest={handleTriggerManualTest}
+          onResolveRealEmergency={() => void resolveRealEmergency()}
           onActivatePocketMode={handleActivatePocketMode}
         />
       )}

@@ -1,8 +1,9 @@
 # web_dashboard — Central Vecinal
 
 Next.js (App Router) panel that monitors emergencies in real time over the backend WebSocket (`/ws/monitor`):
-emergency feed, live GPS map (Leaflet + OpenStreetMap tiles) and the ambient audio queue for the selected
-emergency. It also serves the public `/live/[token]` page opened from the Telegram link.
+emergency feed, live GPS map (Leaflet + OpenStreetMap tiles), the ambient audio queue and a collapsible
+"Telemetría y Evidencia" panel for the selected emergency, plus an interactive IoT block simulator (exterior
+lights and community siren) driven by `iot.updated` and `POST /api/v1/iot/{zone_id}/command`. It also serves the public `/live/[token]` page opened from the Telegram link.
 Contracts live in [docs/tech/SDD.md](../docs/tech/SDD.md) Section 6 and are mirrored in
 `src/features/emergencies/model/contracts.ts`.
 
@@ -74,5 +75,10 @@ src/features/emergencies/
 └── components/   # CentralDashboard container, feed, selected emergency panel
 src/features/live/
 ├── model/        # audio queue ordering, single-emergency live reducer (unit-tested)
-└── components/   # LiveMap (Leaflet, client-only), LiveAudioQueuePlayer, /live/[token] page
+└── components/   # LiveMap (Leaflet, client-only), LiveAudioQueuePlayer, EvidencePanel, /live/[token] page
+src/features/iot/
+├── model/        # zone state from iot.updated, explicit command builder (unit-tested)
+├── api/          # GET /iot/{zone_id}, POST /iot/{zone_id}/command
+├── hooks/        # Web Audio siren (off by default so it never covers the live audio)
+└── components/   # NeighborhoodIoTSimulator (SVG) + IoTZonePanel container
 ```

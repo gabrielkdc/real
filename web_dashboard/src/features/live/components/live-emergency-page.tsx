@@ -17,7 +17,8 @@ export function LiveEmergencyPage({ token }: { token: string }) {
 
   const load = useCallback(async () => {
     try {
-      dispatch({ type: "hydrate", detail: await fetchLiveEmergency(token) });
+      const detail = await fetchLiveEmergency(token);
+      dispatch({ type: "hydrate", detail, at: Date.now() });
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) setNotFound(true);
     }
@@ -25,7 +26,7 @@ export function LiveEmergencyPage({ token }: { token: string }) {
 
   // An unknown token is rejected at handshake (no close code to read), so REST 404 decides.
   const socketStatus = useEventSocket(notFound ? null : `/ws/live/${encodeURIComponent(token)}`, {
-    onEvent: (message) => dispatch({ type: "event", message }),
+    onEvent: (message) => dispatch({ type: "event", message, at: Date.now() }),
     onOpen: () => void load(),
   });
 

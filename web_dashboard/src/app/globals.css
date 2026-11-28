@@ -61,3 +61,57 @@ body {
     height: 1rem;
   }
 }
+
+/* IoT block simulator: soft halo pulse (not a harsh flash) and rotating beacon. */
+@keyframes iot-halo {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes iot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes iot-wave {
+  0% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.iot-flood {
+  animation: iot-halo 1.2s ease-in-out infinite;
+}
+
+.iot-beacon-spin {
+  animation: iot-spin 1s linear infinite;
+}
+
+.iot-beacon-glow {
+  animation: iot-halo 0.8s ease-in-out infinite;
+}
+
+.iot-siren-wave {
+  animation: iot-wave 1.2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iot-flood,
+  .iot-beacon-spin,
+  .iot-beacon-glow,
+  .iot-siren-wave {
+    animation: none;
+  }
+}

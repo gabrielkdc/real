@@ -139,7 +139,13 @@ async def dispatch_external_alerts(user_id: str, text: str) -> dict[str, int]:
         results = await asyncio.gather(*(coro for _, coro in tasks), return_exceptions=True)
         for (channel, _), result in zip(tasks, results):
             if isinstance(result, Exception):
-                logger.warning("Failed sending %s alert: %s", channel, result)
+                # Never log the exception text: httpx errors embed the URL (Telegram bot token).
+                detail = (
+                    f"HTTP {result.response.status_code}"
+                    if isinstance(result, httpx.HTTPStatusError)
+                    else type(result).__name__
+                )
+                logger.warning("Failed sending %s alert (%s)", channel, detail)
             elif channel == "telegram":
                 telegram_sent += 1
             else:

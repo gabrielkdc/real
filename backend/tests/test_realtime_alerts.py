@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -9,6 +10,13 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.database import init_db
 from app.main import create_app
+
+
+def _wait_until(cond, timeout: float = 5.0) -> None:
+    end = time.time() + timeout
+    while not cond():
+        assert time.time() < end, "background task did not run"
+        time.sleep(0.02)
 
 
 @pytest.fixture()
@@ -166,7 +174,7 @@ def test_telegram_twilio_parallel_dispatch_and_resilience(client: TestClient) ->
         )
         assert res.status_code == 201
         # 2 telegram chats (default 111222 + contact 333444) + 1 twilio phone = 3 HTTP calls
-        assert mock_post.await_count == 3
+        _wait_until(lambda: mock_post.await_count == 3)  # alerts run in background tasks
         called_urls = [call.args[0] for call in mock_post.await_args_list]
         assert sum("api.telegram.org" in u for u in called_urls) == 2
         assert sum("api.twilio.com" in u for u in called_urls) == 1
@@ -206,7 +214,7 @@ def test_iot_command_endpoint_and_mqtt_publish(client: TestClient) -> None:
                 },
             }
 
-            assert mock_mqtt.call_count == 1
+            _wait_until(lambda: mock_mqtt.call_count == 1)  # publishes run in background tasks
             topic_arg = mock_mqtt.call_args.args[0]
             assert topic_arg == "aegis/zone/cuadra_04/alarm"
 

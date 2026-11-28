@@ -10,9 +10,15 @@ router = APIRouter(tags=["websockets"])
 
 async def _keepalive_loop(websocket: WebSocket) -> None:
     while True:
-        msg = await websocket.receive_text()
-        if msg.strip().lower() == "ping":
-            await websocket.send_json({"event": "pong", "data": {}})
+        message = await websocket.receive()
+        if message["type"] == "websocket.disconnect":
+            return
+        text = message.get("text")  # binary frames carry no text: ignore them
+        if text is not None and text.strip().lower() == "ping":
+            try:
+                await websocket.send_json({"event": "pong", "data": {}})
+            except Exception:  # socket already closed (e.g. dropped by the hub)
+                return
 
 
 @router.websocket("/ws/monitor")

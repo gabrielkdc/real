@@ -174,6 +174,8 @@ Una vez confirmada la emergencia (y **nunca antes**):
 | `POST` | `/api/v1/emergencies/{id}/resolve` | Cierra emergencia. Si recibe `is_duress: true` (secuencia de coacción), responde `200 OK` simulado pero **NO cierra** la alerta y marca `coercion_detected = true` |
 | `POST` | `/api/v1/iot/{zone_id}/command` | Enciende/apaga luces exteriores y sirena comunitaria (WS + MQTT) |
 
+> Códigos de error de subida (`audio-chunks` y `telemetry`): `403` si `payload_config.send_audio` / `send_gps` es `false` (o el token del GET no coincide); `409` si la emergencia ya está `RESOLVED` (las de coacción siguen `ACTIVE`); `413` si el bloque supera `AUDIO_MAX_CHUNK_BYTES` o la emergencia supera `AUDIO_MAX_EMERGENCY_BYTES` (100 MB); `415` si la extensión no es de audio permitido; `507` si el disco libre es menor a `AUDIO_MIN_FREE_BYTES` (500 MB); `422` si `seq` está fuera de 1–100000.
+
 ### 6.3 Payloads JSON Canónicos
 
 #### `POST /api/v1/emergencies/trigger`

@@ -50,10 +50,10 @@ Let's Encrypt necesita un nombre, no una IP.
 ```bash
 git clone <repo> && cd <repo>/deploy
 cp .env.example .env && chmod 600 .env
-openssl rand -hex 32   # pégalo en JWT_SECRET
+openssl rand -hex 32   # genera uno para JWT_SECRET y otro para TELEGRAM_WEBHOOK_SECRET
 ```
 
-`DOMAIN` y `JWT_SECRET` son obligatorios: Compose se niega a arrancar sin ellos. `.env` está en `.gitignore`; no lo subas.
+`DOMAIN`, `JWT_SECRET` y `TELEGRAM_WEBHOOK_SECRET` son obligatorios: Compose se niega a arrancar sin ellos. `.env` está en `.gitignore`; no lo subas.
 
 ## 4. Despliegue
 

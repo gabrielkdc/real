@@ -49,7 +49,7 @@ async def _resolve_bot_username() -> str:
             resp.raise_for_status()
             data = resp.json()
     except Exception as exc:
-        logger.warning("Telegram getMe failed: %s", exc)
+        logger.warning("Telegram getMe failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Could not resolve Telegram bot username") from exc
 
     username = (data.get("result") or {}).get("username")
@@ -69,7 +69,8 @@ async def _send_reply(chat_id: str, text: str) -> None:
             resp = await client.post(url, json={"chat_id": chat_id, "text": text})
             resp.raise_for_status()
     except Exception as exc:
-        logger.warning("Failed sending Telegram reply to chat_id=%s: %s", chat_id, exc)
+        # Exception text carries the URL with the bot token.
+        logger.warning("Failed sending Telegram reply (%s)", type(exc).__name__)
 
 
 def _extract_start_code(text: str) -> str | None:
@@ -197,7 +198,7 @@ async def setup_telegram_webhook() -> TelegramWebhookSetupResponse:
             resp.raise_for_status()
             data = resp.json()
     except Exception as exc:
-        logger.warning("Telegram setWebhook failed: %s", exc)
+        logger.warning("Telegram setWebhook failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Failed calling Telegram setWebhook") from exc
 
     return TelegramWebhookSetupResponse(
@@ -215,7 +216,7 @@ async def telegram_webhook(
 ) -> dict[str, Any]:
     if settings.telegram_webhook_secret:
         if not x_telegram_bot_api_secret_token or not secrets.compare_digest(
-            x_telegram_bot_api_secret_token, settings.telegram_webhook_secret
+            x_telegram_bot_api_secret_token.encode(), settings.telegram_webhook_secret.encode()
         ):
             raise HTTPException(status_code=403, detail="Invalid Telegram webhook secret")
 

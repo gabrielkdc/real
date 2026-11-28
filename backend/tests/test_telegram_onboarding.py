@@ -160,3 +160,34 @@ def test_webhook_secret_and_setup_webhook(client: TestClient) -> None:
         set_wh_body = mock_post.await_args_list[-1].kwargs["json"]
         assert set_wh_body["url"] == "https://aegis.demo.test/api/v1/telegram/webhook"
         assert set_wh_body["secret_token"] == "super_secret_123"
+
+
+def test_telegram_failures_do_not_log_the_bot_token_and_bad_secret_is_403(tmp_path, monkeypatch, caplog):
+    import httpx
+
+    from app.api import telegram
+
+    for key, value in {
+        "database_path": str(tmp_path / "t.db"),
+        "telegram_bot_token": "SECRETBOT",
+        "telegram_bot_username": "",
+        "telegram_webhook_secret": "s3",
+    }.items():
+        monkeypatch.setitem(settings.__dict__, key, value)
+    telegram.reset_bot_username_cache()
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        telegram.httpx,
+        "AsyncClient",
+        lambda **_: real(transport=httpx.MockTransport(lambda r: httpx.Response(401, request=r))),
+    )
+    secret_header = "X-Telegram-Bot-Api-Secret-Token"
+    with TestClient(create_app()) as client:
+        assert client.post("/api/v1/telegram/invites", json={"user_id": "u"}).status_code == 502
+        update = {"message": {"chat": {"id": 1}, "text": "/start bad"}}
+        assert client.post("/api/v1/telegram/webhook", json=update, headers={secret_header: "s3"}).status_code == 200
+        assert (
+            client.post("/api/v1/telegram/webhook", json=update, headers={secret_header: b"\xf1"}).status_code == 403
+        )
+    assert "SECRETBOT" not in caplog.text
+    assert "Failed sending Telegram reply" in caplog.text

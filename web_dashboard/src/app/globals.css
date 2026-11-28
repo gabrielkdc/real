@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+/* Palette mirrors prototype/design-tokens.json -> themes.vaultDark (high-contrast dark). */
+@theme inline {
+  --color-bg: #0b0f14;
+  --color-surface: #131922;
+  --color-elevated: #1b2330;
+  --color-ink: #f1f5f9;
+  --color-muted: #8b98a9;
+  --color-line: #243040;
+  --color-accent: #3b82f6;
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+}
+
+@keyframes coercion-pulse {
+  0%,
+  100% {
+    background-color: var(--color-danger);
+  }
+  50% {
+    background-color: #991b1b;
+  }
+}
+
+.coercion-banner {
+  animation: coercion-pulse 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coercion-banner {
+    animation: none;
+  }
+}

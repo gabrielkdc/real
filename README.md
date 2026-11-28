@@ -42,16 +42,34 @@ La primera preparación necesita internet para dependencias y pesos. El script d
 
 La variante **offline** incluye el paquete JavaScript y los modelos, sin permiso de internet. No requiere Metro. `npm run android` sirve para desarrollo con Metro (`npm start`), no para evaluar la independencia de red.
 
+## Recuperar el proyecto y compilar con Expo EAS
+
+La app nativa y su configuración EAS están en la rama `feature/protection-modes`. En otra PC, cambiar a esa rama y actualizarla antes de instalar dependencias:
+
+```powershell
+git fetch origin
+git switch feature/protection-modes
+git pull --ff-only
+npm ci
+npm run prepare:models
+npx eas-cli login
+npx eas-cli build --platform android --profile preview
+```
+
+El proyecto está vinculado a `@kurtarmendariz/silent-guardian`; la cuenta utilizada necesita acceso. EAS compila Android con `:app:assembleOffline` y ofrece un APK instalable, sin Expo Go. Preparar los modelos antes de subir: `.easignore` incluye los pesos y el runtime nativo generados localmente, aunque Git los omite. La firma sigue siendo la de desarrollo.
+
+La compilación de prueba del 28 de noviembre de 2026 está en [Expo](https://expo.dev/accounts/kurtarmendariz/projects/silent-guardian/builds/2ccb2267-bc0a-47b4-a43e-402d6d955064), con enlace adicional en [Releases](https://github.com/gabrielkdc/real/releases/tag/chromatap-offline-2026-11-28). Expo indica vencimiento el 12 de diciembre de 2026.
+
 ## Uso
 
-La portada es **Mis protecciones**, con interruptores independientes para voz, entorno doméstico y bicicleta, y acceso **Probar voz**. Los archivos visuales de `feat/design-proposal` están integrados; el juego completo todavía es el prototipo HTML, no se ha portado a Android.
+La portada es **ChromaTap**, un juego nativo de bloques con estilo Pastel. Pulsa Jugar y usa los controles para mover, girar y bajar piezas. Completar líneas suma puntos. Pulsa siete veces consecutivas el control derecho **→** para abrir el perfil de voz; otro control reinicia la cuenta. Desde el perfil, **Mis protecciones** permite administrar los modos de voz, entorno doméstico y bicicleta. Al cambiar de app se cierra la sección privada y el juego queda en pausa. Detalles en [juego Pastel](docs/ui/pastel-tetris.md).
 
 En la pantalla de prueba, el micrófono escucha continuamente, pero solo compara la identidad tras detectar **auxilio, ayuda o detente**. El icono se vuelve verde si coincide, rojo si no coincide y ámbar si es dudoso; vuelve a gris tras 3.5 segundos. Hablar sin la palabra clave no cambia el resultado. Para comparar dos personas, registrar únicamente a la primera y alternar «auxilio» con pausas, sin reemplazar el perfil entre intentos. Los resultados quedan en el historial con fecha.
 
 Con un perfil guardado y Ayuda por voz activada en configuración, la app intenta iniciar la escucha al abrirse y al terminar el registro. Si voz está desactivada, guardar el perfil no inicia el micrófono. La captura continúa al volver a la portada; detenerla sigue siendo posible desde la pantalla o la notificación. Durante el registro se usa el micrófono para las muestras en lugar de la escucha de protección. Android puede impedir o interrumpir el acceso; el indicador no garantiza disponibilidad permanente.
 
-1. Abrir la app y aceptar el registro local y el permiso de micrófono.
-2. Grabar tres frases de seis segundos y seis repeticiones de «auxilio» de tres segundos: tres naturales y tres suaves. Repetir las muestras rechazadas.
+1. Abrir la app, pulsar siete veces **→**, elegir Registrar mi voz y aceptar el registro local y el permiso de micrófono.
+2. Grabar tres frases de seis segundos y seis repeticiones de «auxilio» de tres segundos: tres naturales y tres suaves. Graba las nueve seguidas; la voz y «auxilio» se validan al guardar el perfil.
 3. Guardar y activar la escucha. Se muestra una notificación silenciosa de Android. Puede bloquearse la pantalla.
 4. Consultar los resultados al volver a la app. Solo `confirmed` emite el evento interno `SiActivation`; `doubtful` no lo emite. No hay llamadas ni mensajes.
 5. Detener desde la app o la notificación. Eliminar el perfil también elimina las evaluaciones. Al reemplazarlo, el anterior permanece hasta que el nuevo se guarda correctamente.

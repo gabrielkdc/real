@@ -50,19 +50,30 @@ export const prompts = [
 export async function getStatus(): Promise<SiStatus> {
   return JSON.parse(await si.getStatus());
 }
+let permissionRequestActive = false;
+let permissionRequestEndedAt = 0;
+export function isPermissionRequestActive() {
+  return permissionRequestActive || Date.now() - permissionRequestEndedAt < 1500;
+}
 export async function microphonePermission() {
   if (Platform.OS !== 'android') {
     throw new Error('Esta primera versión funciona en Android.');
   }
-  const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, {
-    title: 'Escucha de protección',
-    message: 'El micrófono permite registrar tu voz y detectar «auxilio» en el celular.',
-    buttonPositive: 'Continuar', buttonNegative: 'Ahora no',
-  });
-  if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-    throw new Error('Activa el permiso de micrófono para continuar.');
-  }
-  if (Number(Platform.Version) >= 33) {
-    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+  permissionRequestActive = true;
+  try {
+    const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, {
+      title: 'Escucha de protección',
+      message: 'El micrófono permite registrar tu voz y detectar «auxilio» en el celular.',
+      buttonPositive: 'Continuar', buttonNegative: 'Ahora no',
+    });
+    if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+      throw new Error('Activa el permiso de micrófono para continuar.');
+    }
+    if (Number(Platform.Version) >= 33) {
+      await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    }
+  } finally {
+    permissionRequestActive = false;
+    permissionRequestEndedAt = Date.now();
   }
 }

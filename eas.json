@@ -1,0 +1,13 @@
+{
+  "cli": { "appVersionSource": "local" },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "gradleCommand": ":app:assembleOffline",
+        "applicationArchivePath": "android/app/build/outputs/apk/offline/*.apk",
+        "withoutCredentials": true
+      }
+    }
+  }
+}

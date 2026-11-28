@@ -12,6 +12,7 @@ jest.mock('react-native-safe-area-context', () => {
 jest.mock('../src/si', () => ({
   events: {addListener: jest.fn(() => ({remove: jest.fn()}))},
   getStatus: jest.fn(), microphonePermission: jest.fn(async () => {}),
+  isPermissionRequestActive: jest.fn(() => false),
   prompts: Array.from({length: 9}, () => ({text: 'Auxilio', seconds: 3})),
   si: {
     getProtectionSettings: jest.fn(async () => JSON.stringify({settings: {version: 1, voice: true, home: false, bicycle: false}, simulations: []})),
@@ -80,12 +81,22 @@ test('a failed profile save does not activate listening', async () => {
   jest.useRealTimers();
 });
 
-test('opens the voice laboratory from the simple home button and returns', async () => {
+test('opens voice only after seven right taps and keeps protections reachable', async () => {
+  jest.useFakeTimers();
   await act(async () => { tree = renderer.create(<RootApp />); });
-  await press('Probar voz');
+  const right = () => tree.root.findAll(node => node.props.accessibilityLabel === 'Mover a la derecha' && typeof node.props.onPress === 'function')[0];
+  for (let i = 0; i < 6; i++) { await act(async () => { right().props.onPress(); }); }
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Registrar mi voz');
+  await act(async () => { right().props.onPress(); });
   expect(JSON.stringify(tree.toJSON())).toContain('Registrar mi voz');
+  await press('Mis protecciones');
+  expect(JSON.stringify(tree.toJSON())).toContain('Entorno doméstico');
+  await press('Volver al perfil');
   await press('VOLVER');
-  expect(JSON.stringify(tree.toJSON())).toContain('Probar voz');
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Registrar mi voz');
+  expect(JSON.stringify(tree.toJSON())).toContain('Jugar');
+  act(() => tree.unmount());
+  jest.useRealTimers();
 });
 
 test('shows a different voice when auxilio is detected with a nonmatching profile', async () => {

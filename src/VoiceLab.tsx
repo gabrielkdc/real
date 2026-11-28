@@ -7,7 +7,7 @@ import {events, getStatus, microphonePermission, prompts, si, type SiStatus} fro
 const initial: SiStatus = {state: 'stopped', message: 'Preparando tu espacio', hasProfile: false, enrolling: false, samples: 0, evaluations: []};
 const outcomeNames = {confirmed: 'Activación confirmada', rejected: 'Otra voz', doubtful: 'Voz no concluyente'};
 
-export default function VoiceLab({onBack}: {onBack?: () => void}) {
+export default function VoiceLab({onBack, onOpenProtections}: {onBack?: () => void; onOpenProtections?: () => void}) {
   const [status, setStatus] = useState(initial);
   const scroll = useRef<ScrollView>(null);
   const cardTop = useRef(0);
@@ -71,6 +71,7 @@ export default function VoiceLab({onBack}: {onBack?: () => void}) {
         {onBack ? <Pressable accessibilityRole="button" accessibilityLabel="VOLVER" disabled={busy} onPress={onBack} style={styles.back}><Text style={styles.backText}>‹</Text><Text style={styles.backLabel}>VOLVER</Text></Pressable> : <Text style={styles.backLabel}>CHROMATAP</Text>}
         <View style={styles.localBadge}><View style={styles.localDot} /><Text style={styles.localText}>Solo en tu celular</Text></View>
       </View>
+      {onOpenProtections ? <Button secondary title="Mis protecciones" disabled={busy} onPress={onOpenProtections} /> : null}
       <Text style={styles.eyebrow}>TU VOZ, TU PERFIL</Text>
       <Text accessibilityRole="header" style={styles.title}>{status.enrolling ? prompt ? 'Una muestra.' + '\n' + 'Un paso más.' : 'Ya casi está.' : status.hasProfile ? 'Tu voz está lista.' : 'Empecemos' + '\n' + 'por tu voz.'}</Text>
       <Text style={styles.intro}>{status.enrolling ? prompt ? 'Lee el texto a tu ritmo. Te acompañamos, una grabación a la vez.' : 'Completaste todas las muestras. Guarda tu perfil para empezar a probarlo.' : status.hasProfile ? 'Un único perfil en este celular. Di una de tus palabras clave para comprobar si reconoce tu voz.' : 'Unas grabaciones cortas para reconocer tu voz al pedir ayuda. Sin conexión y sin guardar el audio original.'}</Text>

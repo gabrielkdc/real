@@ -13,6 +13,7 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
     private val worker = Executors.newSingleThreadExecutor()
     private val vectors = mutableListOf<FloatArray>()
     private val hashes = mutableSetOf<String>()
+    private val keywordMatches = mutableListOf<Boolean>()
     private var enrolling = false
     @Volatile private var cancelled = false
     private var engine: SiEngine? = null
@@ -38,7 +39,7 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
         check(consent) { "Necesitamos tu consentimiento para registrar la voz" }
         foreground(); SiService.stopAndWait()
         engine?.close(); engine = SiEngine(context)
-        vectors.clear(); hashes.clear(); enrolling = true; cancelled = false
+        vectors.clear(); hashes.clear(); keywordMatches.clear(); enrolling = true; cancelled = false
         SiRuntime.status("enrolling", "Registro de voz en curso")
         true
     }
@@ -66,25 +67,31 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
         }.array()).joinToString("") { "%02x".format(it) }
         check(!hashes.contains(hash)) { "La muestra está duplicada; repite la grabación" }
         val activeEngine = checkNotNull(engine)
-        if (vectors.size >= 3) {
+        val keywordMatched = if (vectors.size >= 3) {
             Recognizer(activeEngine.vosk(), 16000f, "[\"auxilio\", \"[unk]\"]").use { recognizer ->
                 val pcm = ShortArray(prepared.size) { (prepared[it] * 32767).toInt().toShort() }
                 recognizer.acceptWaveForm(pcm, pcm.size)
-                check(JSONObject(recognizer.finalResult).optString("text").split(" ").contains("auxilio")) {
-                    "No se reconoció «auxilio»; repite la palabra"
-                }
+                JSONObject(recognizer.finalResult).optString("text").split(" ").contains("auxilio")
             }
-        }
+        } else true
         val embedding = activeEngine.embedding(prepared)
-        if (vectors.isNotEmpty()) check(VoiceCore.similarity(VoiceCore.centroid(vectors), embedding) >= VoiceCore.REJECT) {
-            "La voz no es consistente con las muestras anteriores; repite"
-        }
-        vectors.add(embedding); hashes.add(hash)
+        vectors.add(embedding); hashes.add(hash); keywordMatches.add(keywordMatched)
         vectors.size
     }
     @ReactMethod fun finishEnrollment(promise: Promise) = run(promise) {
         check(enrolling && !cancelled && vectors.size == 9) { "Completa las nueve muestras" }
-        SecureStore(context).saveProfile(VoiceCore.centroid(vectors))
+        val centroid = VoiceCore.centroid(vectors)
+        val inconsistent = vectors.count { VoiceCore.similarity(centroid, it) < VoiceCore.REJECT }
+        check(inconsistent == 0) {
+            "La voz no fue consistente en $inconsistent de ${vectors.size} muestras; repite el registro"
+        }
+        val missingKeyword = keywordMatches.take(9).mapIndexedNotNull { index, matched ->
+            if (index >= 3 && !matched) index + 1 else null
+        }
+        check(missingKeyword.isEmpty()) {
+            "No se reconoció «auxilio» en la muestra ${missingKeyword.joinToString(", ")}; repite el registro"
+        }
+        SecureStore(context).saveProfile(centroid)
         resetEnrollment(); SiRuntime.status("stopped", "Perfil registrado; puedes activar la escucha")
         true
     }
@@ -93,7 +100,7 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
         run(promise) { resetEnrollment(); SiRuntime.status("stopped", "Registro cancelado"); true }
     }
     private fun resetEnrollment() {
-        vectors.clear(); hashes.clear(); enrolling = false; engine?.close(); engine = null
+        vectors.clear(); hashes.clear(); keywordMatches.clear(); enrolling = false; engine?.close(); engine = null
     }
     @ReactMethod fun startListening(promise: Promise) = run(promise) {
         check(ProtectionRepository(SecureStore(context)).config().voice) { "Activa Ayuda por voz en Mis protecciones" }

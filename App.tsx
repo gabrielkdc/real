@@ -1,11 +1,12 @@
 import React, {useEffect, useState} from 'react';
-import {BackHandler} from 'react-native';
+import {AppState, BackHandler, View} from 'react-native';
 import VoiceLab from './src/VoiceLab';
-import {getStatus, microphonePermission, si} from './src/si';
+import {getStatus, isPermissionRequestActive, microphonePermission, si} from './src/si';
 import ProtectionScreen from './src/ProtectionScreen';
+import PastelTetris from './src/PastelTetris';
 
 export default function App() {
-  const [lab, setLab] = useState(false);
+  const [screen, setScreen] = useState<'game' | 'voice' | 'protections'>('game');
   const [startupError, setStartupError] = useState('');
   useEffect(() => {
     getStatus().then(async status => {
@@ -16,11 +17,21 @@ export default function App() {
   }, []);
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (lab) { setLab(false); return true; }
+      if (screen !== 'game') { setScreen('game'); return true; }
       return false;
     });
     return () => back.remove();
-  }, [lab]);
-  if (lab) { return <VoiceLab onBack={() => setLab(false)} />; }
-  return <ProtectionScreen onOpenVoice={() => setLab(true)} startupError={startupError} />;
+  }, [screen]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active' && !isPermissionRequestActive()) { setScreen('game'); }
+    });
+    return () => subscription.remove();
+  }, []);
+  return <>
+    <View style={{flex: 1, display: screen === 'game' ? 'flex' : 'none'}}><PastelTetris concealed={screen !== 'game'} onOpenVoice={() => setScreen('voice')} /></View>
+    {screen === 'voice' ? <View style={privateScreen}><VoiceLab onBack={() => setScreen('game')} onOpenProtections={() => setScreen('protections')} /></View> : null}
+    {screen === 'protections' ? <View style={privateScreen}><ProtectionScreen onBack={() => setScreen('voice')} onOpenVoice={() => setScreen('voice')} startupError={startupError} /></View> : null}
+  </>;
 }
+const privateScreen = {position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0};

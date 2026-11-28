@@ -1,4 +1,18 @@
 {
   "name": "SilentGuardian",
-  "displayName": "Silent Guardian"
+  "displayName": "Silent Guardian",
+  "expo": {
+    "name": "ChromaTap",
+    "slug": "silent-guardian",
+    "owner": "kurtarmendariz",
+    "version": "1.0.0",
+    "android": {
+      "package": "com.silentguardian"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "fc78155a-771a-41c1-b97a-25f165bcfa6c"
+      }
+    }
+  }
 }

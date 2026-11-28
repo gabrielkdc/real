@@ -11,7 +11,7 @@ const modes: {id: ProtectionMode; title: string; description: string; tests: {si
 ];
 const signalNames = {voice_keyword: 'Palabra y voz compatibles', scream: 'Grito', impact: 'Golpe', fall: 'Posible caída'};
 
-export default function ProtectionScreen({onOpenVoice, startupError = ''}: {onOpenVoice: () => void; startupError?: string}) {
+export default function ProtectionScreen({onOpenVoice, onBack, startupError = ''}: {onOpenVoice: () => void; onBack?: () => void; startupError?: string}) {
   const [snapshot, setSnapshot] = useState<ProtectionSnapshot | null>(null);
   const [status, setStatus] = useState<SiStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +42,7 @@ export default function ProtectionScreen({onOpenVoice, startupError = ''}: {onOp
   return <SafeAreaProvider><SafeAreaView style={styles.safe}>
     <StatusBar barStyle="light-content" backgroundColor={p.background} />
     <ScrollView contentContainerStyle={styles.page}>
+      {onBack ? <Action secondary label="Volver al perfil" onPress={onBack} /> : null}
       <Text style={styles.eyebrow}>CHROMATAP · CONFIGURACIÓN LOCAL</Text>
       <Text accessibilityRole="header" style={styles.title}>Mis protecciones</Text>
       <Text style={styles.body}>Activa las que necesitas. Puedes combinar varias y cambiar tu elección cuando quieras.</Text>

@@ -6,6 +6,8 @@ import {
   fetchActiveEmergencies,
   resolveEmergency,
 } from "../api/emergencies-api";
+import { IoTZonePanel } from "@/features/iot/components/iot-zone-panel";
+import { DEFAULT_ZONE_ID } from "@/features/iot/model/iot-zone";
 import { useEventSocket } from "../hooks/use-event-socket";
 import type { MonitorEvent } from "../model/contracts";
 import {
@@ -99,6 +101,7 @@ export function CentralDashboard() {
   // Follow the user's pick while it is still open; otherwise show the most urgent emergency.
   const activeId =
     selectedId && state.byId[selectedId] ? selectedId : (emergencies[0]?.emergency_id ?? null);
+  const zoneId = (activeId && state.byId[activeId]?.iot_zone) || DEFAULT_ZONE_ID;
 
   return (
     <div className="flex h-dvh flex-col bg-bg text-ink">
@@ -120,17 +123,28 @@ export function CentralDashboard() {
             onAction={handleAction}
           />
         </aside>
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
-          {activeId ? (
-            <SelectedEmergencyPanel
-              key={activeId}
+        <main className="grid min-h-0 flex-1 gap-6 overflow-y-auto p-6 xl:grid-cols-[minmax(0,1fr)_400px]">
+          <div className="flex min-h-0 flex-col">
+            {activeId ? (
+              <SelectedEmergencyPanel
+                key={activeId}
+                emergencyId={activeId}
+                connectionEpoch={connectionEpoch}
+                subscribe={subscribe}
+              />
+            ) : (
+              <p className="m-auto text-sm text-muted">Esperando alertas de la comunidad…</p>
+            )}
+          </div>
+          <div>
+            <IoTZonePanel
+              key={zoneId}
+              zoneId={zoneId}
               emergencyId={activeId}
               connectionEpoch={connectionEpoch}
               subscribe={subscribe}
             />
-          ) : (
-            <p className="m-auto text-sm text-muted">Esperando alertas de la comunidad…</p>
-          )}
+          </div>
         </main>
       </div>
     </div>

@@ -143,6 +143,13 @@ class IoTZoneState(BaseModel):
     updated_at: str
 
 
+class IoTCommandRequest(BaseModel):
+    command: Literal["ACTIVATE", "DEACTIVATE", "SET"] = "ACTIVATE"
+    exterior_lights_on: bool | None = None
+    community_siren_on: bool | None = None
+    emergency_id: str | None = None
+
+
 class AcknowledgeRequest(BaseModel):
     acknowledged_by: str | None = None
 

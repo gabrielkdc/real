@@ -6,7 +6,7 @@ from typing import AsyncIterator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import emergencies, health, users
+from app.api import audio, emergencies, health, iot, users, ws
 from app.config import settings
 from app.database import init_db
 
@@ -36,6 +36,9 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api/v1")
     app.include_router(users.router, prefix="/api/v1")
     app.include_router(emergencies.router, prefix="/api/v1")
+    app.include_router(audio.router, prefix="/api/v1")
+    app.include_router(iot.router, prefix="/api/v1")
+    app.include_router(ws.router)
 
     return app
 

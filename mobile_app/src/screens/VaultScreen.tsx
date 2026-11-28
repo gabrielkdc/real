@@ -61,6 +61,10 @@ interface VaultScreenProps {
   }) => Promise<boolean>;
   readonly onRemoveContact: (id: string) => Promise<void>;
   readonly onCreateTelegramInvite: () => Promise<string | null>;
+  readonly onCreateGuardianInvite: () => Promise<string | null>;
+  readonly onAcceptGuardianInvite: (
+    code: string
+  ) => Promise<{ ok: boolean; message: string }>;
   readonly onAddKeyword: (word: string) => boolean;
   readonly onRemoveKeyword: (word: string) => void;
   readonly onTriggerManualTest: () => void;
@@ -88,6 +92,8 @@ export function VaultScreen({
   onAddPhoneContact,
   onRemoveContact,
   onCreateTelegramInvite,
+  onCreateGuardianInvite,
+  onAcceptGuardianInvite,
   onAddKeyword,
   onRemoveKeyword,
   onTriggerManualTest,
@@ -97,6 +103,7 @@ export function VaultScreen({
   const [keywordInput, setKeywordInput] = useState('');
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
+  const [guardianCodeInput, setGuardianCodeInput] = useState('');
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
   const [fakeMasterOn, setFakeMasterOn] = useState(false);
 
@@ -212,6 +219,34 @@ export function VaultScreen({
     } catch {
       showBanner(`Enlace generado: ${deepLink}`);
     }
+  };
+
+  const handleInviteGuardianPress = async () => {
+    const code = await onCreateGuardianInvite();
+    if (!code) {
+      showBanner('No se pudo generar el código de guardián');
+      return;
+    }
+    try {
+      await Share.share({
+        message: `Usa este código en ChromaTap (Modo Guardián) para vincularte: ${code}`,
+      });
+    } catch {
+      showBanner(`Código generado: ${code}`);
+    }
+  };
+
+  const handleAcceptGuardianPress = async () => {
+    const trimmed = guardianCodeInput.trim();
+    if (!trimmed) {
+      showBanner('Ingresa un código de invitación');
+      return;
+    }
+    const result = await onAcceptGuardianInvite(trimmed);
+    if (result.ok) {
+      setGuardianCodeInput('');
+    }
+    showBanner(result.message);
   };
 
   const handleSaveAliasPress = async () => {
@@ -377,11 +412,30 @@ export function VaultScreen({
                 <Text style={[styles.rowDesc, { marginTop: spacing.sm }]}>
                   WebSocket Guardián:{' '}
                   {guardianWsState === 'connected'
-                    ? 'Conectado'
+                    ? 'Conectado (autenticado)'
                     : guardianWsState === 'connecting'
                       ? 'Conectando...'
-                      : 'Desconectado'}
+                      : guardianWsState === 'auth_error'
+                        ? 'Error de autorización (sin reintento)'
+                        : 'Desconectado'}
                 </Text>
+                <View style={styles.inputRow}>
+                  <TextInput
+                    value={guardianCodeInput}
+                    onChangeText={setGuardianCodeInput}
+                    placeholder="Código de invitación (grd_...)"
+                    placeholderTextColor={V.textSecondary}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={styles.input}
+                  />
+                  <Pressable
+                    onPress={() => void handleAcceptGuardianPress()}
+                    style={styles.primaryBtn}
+                  >
+                    <Text style={styles.primaryBtnText}>Vincular</Text>
+                  </Pressable>
+                </View>
                 {guardianAlert ? (
                   <Pressable
                     onPress={onOpenGuardianViewer}
@@ -651,12 +705,20 @@ export function VaultScreen({
               </Pressable>
             </View>
 
-            <Pressable
-              onPress={() => void handleInviteTelegramPress()}
-              style={[styles.primaryBtn, { marginBottom: spacing.sm }]}
-            >
-              <Text style={styles.primaryBtnText}>Invitar por Telegram</Text>
-            </Pressable>
+            <View style={styles.contactActions}>
+              <Pressable
+                onPress={() => void handleInviteTelegramPress()}
+                style={[styles.primaryBtn, styles.flex]}
+              >
+                <Text style={styles.primaryBtnText}>Invitar por Telegram</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void handleInviteGuardianPress()}
+                style={[styles.secondaryBtn, styles.flex, { alignItems: 'center', paddingVertical: 10 }]}
+              >
+                <Text style={styles.secondaryBtnText}>Invitar guardián</Text>
+              </Pressable>
+            </View>
 
             <View style={styles.contactsList}>
               {contacts.length === 0 ? (

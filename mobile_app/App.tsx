@@ -16,13 +16,17 @@ import { GuardianViewerModal } from './src/screens/GuardianViewerModal';
 import { VaultScreen } from './src/screens/VaultScreen';
 import type { KinematicTriggerEvent } from './src/sensors/kinematicDsp';
 import {
+  acceptGuardianInvite,
   acknowledgeEmergency,
+  ApiHttpError,
+  createGuardianInvite,
   createPhoneContact,
   createTelegramInvite,
   deleteContact,
   listContacts,
   sendIotCommand,
 } from './src/services/api';
+import { formatGuardianInviteAcceptError } from './src/services/guardianProtocol';
 import { useAppSettings } from './src/state/useAppSettings';
 import type { BackendContact, VaultMode } from './src/types/app';
 
@@ -140,6 +144,48 @@ export default function App() {
     }
   }, [deviceToken, settings.backendUrl, userId]);
 
+  const handleCreateGuardianInvite = useCallback(async (): Promise<
+    string | null
+  > => {
+    try {
+      const invite = await createGuardianInvite(
+        settings.backendUrl,
+        deviceToken
+      );
+      return invite.code || null;
+    } catch {
+      return null;
+    }
+  }, [deviceToken, settings.backendUrl]);
+
+  const handleAcceptGuardianInvite = useCallback(
+    async (code: string): Promise<{ ok: boolean; message: string }> => {
+      try {
+        const res = await acceptGuardianInvite(
+          settings.backendUrl,
+          code,
+          deviceToken
+        );
+        return {
+          ok: true,
+          message: `Vinculado con ${res.protected_alias}`,
+        };
+      } catch (err) {
+        if (err instanceof ApiHttpError) {
+          return {
+            ok: false,
+            message: formatGuardianInviteAcceptError(err.status),
+          };
+        }
+        return {
+          ok: false,
+          message: 'No se pudo aceptar la invitación. Revisa tu conexión.',
+        };
+      }
+    },
+    [deviceToken, settings.backendUrl]
+  );
+
   const {
     activeEmergencyId,
     chunksUploaded,
@@ -225,16 +271,22 @@ export default function App() {
     [handleSilentPulse, settings.guardianAlertMode]
   );
 
+  const handleGuardianAlertResolved = useCallback(() => {
+    setGuardianViewerVisible(false);
+  }, []);
+
   const {
     connectionState: guardianWsState,
     activeAlert: guardianAlert,
     markAcknowledged,
     setAlarmActive,
   } = useGuardianSocket({
-    enabled: isGuardianMode && Boolean(userId),
+    enabled: isGuardianMode && Boolean(userId) && Boolean(deviceToken),
     backendUrl: settings.backendUrl,
     userId: userId ?? '',
+    deviceToken,
     onAlertReceived: handleGuardianAlertReceived,
+    onAlertResolved: handleGuardianAlertResolved,
   });
 
   const handleAcknowledgeGuardian = useCallback(
@@ -346,6 +398,8 @@ export default function App() {
           onAddPhoneContact={handleAddPhoneContact}
           onRemoveContact={handleRemoveContact}
           onCreateTelegramInvite={handleCreateTelegramInvite}
+          onCreateGuardianInvite={handleCreateGuardianInvite}
+          onAcceptGuardianInvite={handleAcceptGuardianInvite}
           onAddKeyword={addKeyword}
           onRemoveKeyword={removeKeyword}
           onTriggerManualTest={handleTriggerManualTest}

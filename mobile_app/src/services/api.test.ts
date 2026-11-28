@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  acceptGuardianInvite,
   acknowledgeEmergency,
+  ApiHttpError,
   buildGuardianWsUrl,
   buildTriggerPayload,
+  createGuardianInvite,
   createPhoneContact,
   createTelegramInvite,
   deleteContact,
+  getActiveEmergencies,
   isTerminalUploadStatus,
   listContacts,
   normalizeBaseUrl,
@@ -239,4 +243,55 @@ test('Guardian helpers build WS URL, resolve audio URL, and send Bearer without 
   assert.equal(calls[0].headers?.Authorization, 'Bearer dev_grd_token');
   assert.deepEqual(calls[0].body, {});
   assert.equal(calls[1].headers?.Authorization, 'Bearer dev_grd_token');
+});
+
+test('guardian invite, accept (404/410/409), and active emergencies send Bearer auth', async () => {
+  const calls: Array<{ url: string; headers?: Record<string, string>; body?: unknown }> = [];
+  const mockFetch: FetchLike = async (url, init) => {
+    calls.push({
+      url,
+      headers: init?.headers,
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+    });
+    if (url.endsWith('/guardian-invites')) {
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({ code: 'grd_abc123', expires_at: '2026-11-29T00:00:00Z' }),
+      };
+    }
+    if (url.endsWith('/guardian-invites/accept')) {
+      const code = (JSON.parse(String(init?.body)) as { code: string }).code;
+      if (code === 'grd_expired') {
+        return { ok: false, status: 410, json: async () => ({ detail: 'expired' }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ protected_alias: 'Ana' }),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => [{ emergency_id: 'emg_9', victim_alias: 'Ana' }],
+    };
+  };
+
+  const base = 'https://165-22-152-237.nip.io';
+  const inv = await createGuardianInvite(base, 'dev_owner', mockFetch);
+  assert.equal(inv.code, 'grd_abc123');
+
+  const accepted = await acceptGuardianInvite(base, 'grd_abc123', 'dev_grd', mockFetch);
+  assert.equal(accepted.protected_alias, 'Ana');
+
+  await assert.rejects(
+    () => acceptGuardianInvite(base, 'grd_expired', 'dev_grd', mockFetch),
+    (err: unknown) => err instanceof ApiHttpError && err.status === 410
+  );
+
+  const active = await getActiveEmergencies(base, 'dev_grd', mockFetch);
+  assert.equal(active.length, 1);
+  assert.equal(calls[0].headers?.Authorization, 'Bearer dev_owner');
+  assert.equal(calls[3].headers?.Authorization, 'Bearer dev_grd');
 });

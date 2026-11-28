@@ -98,6 +98,15 @@ export interface TelegramInviteResponse {
   readonly expires_at?: string;
 }
 
+export interface GuardianInviteResponse {
+  readonly code: string;
+  readonly expires_at?: string;
+}
+
+export interface AcceptGuardianInviteResponse {
+  readonly protected_alias: string;
+}
+
 export type FetchLike = (
   input: string,
   init?: {
@@ -448,6 +457,90 @@ export async function createTelegramInvite(
     code: typeof rec.code === 'string' ? rec.code : undefined,
     expires_at: typeof rec.expires_at === 'string' ? rec.expires_at : undefined,
   };
+}
+
+export async function createGuardianInvite(
+  baseUrl: string,
+  deviceToken?: string | null,
+  fetchImpl: FetchLike = fetch
+): Promise<GuardianInviteResponse> {
+  const url = `${normalizeBaseUrl(baseUrl)}/api/v1/guardian-invites`;
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: buildAuthHeaders(deviceToken, true),
+    body: JSON.stringify({}),
+  });
+
+  if (!res.ok) {
+    throw new ApiHttpError(
+      res.status,
+      `Create guardian invite failed with HTTP ${res.status}`
+    );
+  }
+
+  const rec = (await res.json()) as Record<string, unknown>;
+  return {
+    code: String(rec.code ?? ''),
+    expires_at: typeof rec.expires_at === 'string' ? rec.expires_at : undefined,
+  };
+}
+
+export async function acceptGuardianInvite(
+  baseUrl: string,
+  code: string,
+  deviceToken?: string | null,
+  fetchImpl: FetchLike = fetch
+): Promise<AcceptGuardianInviteResponse> {
+  const url = `${normalizeBaseUrl(baseUrl)}/api/v1/guardian-invites/accept`;
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: buildAuthHeaders(deviceToken, true),
+    body: JSON.stringify({ code: code.trim() }),
+  });
+
+  if (!res.ok) {
+    throw new ApiHttpError(
+      res.status,
+      `Accept guardian invite failed with HTTP ${res.status}`
+    );
+  }
+
+  const rec = (await res.json()) as Record<string, unknown>;
+  return {
+    protected_alias: String(rec.protected_alias ?? 'Contacto protegido'),
+  };
+}
+
+export async function getActiveEmergencies(
+  baseUrl: string,
+  deviceToken?: string | null,
+  fetchImpl: FetchLike = fetch
+): Promise<Record<string, unknown>[]> {
+  const url = `${normalizeBaseUrl(baseUrl)}/api/v1/emergencies/active`;
+  const res = await fetchImpl(url, {
+    method: 'GET',
+    headers: buildAuthHeaders(deviceToken, false),
+  });
+
+  if (!res.ok) {
+    throw new ApiHttpError(
+      res.status,
+      `Get active emergencies failed with HTTP ${res.status}`
+    );
+  }
+
+  const raw = (await res.json()) as unknown;
+  if (Array.isArray(raw)) {
+    return raw as Record<string, unknown>[];
+  }
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    Array.isArray((raw as { emergencies?: unknown }).emergencies)
+  ) {
+    return (raw as { emergencies: Record<string, unknown>[] }).emergencies;
+  }
+  return [];
 }
 
 export async function checkBackendHealth(

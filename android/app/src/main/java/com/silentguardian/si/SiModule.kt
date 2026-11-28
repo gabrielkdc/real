@@ -91,7 +91,8 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
         check(missingKeyword.isEmpty()) {
             "No se reconoció «auxilio» en la muestra ${missingKeyword.joinToString(", ")}; repite el registro"
         }
-        SecureStore(context).saveProfile(centroid)
+        val templates = VoiceCore.buildTemplates(vectors)
+        SecureStore(context).saveProfile(centroid, templates)
         resetEnrollment(); SiRuntime.status("stopped", "Perfil registrado; puedes activar la escucha")
         true
     }

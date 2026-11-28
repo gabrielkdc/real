@@ -1,5 +1,5 @@
-import { CentralDashboard } from "@/features/emergencies/components/central-dashboard";
+import { CentralAuthGate } from "@/features/auth/components/central-auth-gate";
 
 export default function Home() {
-  return <CentralDashboard />;
+  return <CentralAuthGate />;
 }

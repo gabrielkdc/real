@@ -6,6 +6,9 @@ import {
   fetchActiveEmergencies,
   resolveEmergency,
 } from "../api/emergencies-api";
+import { ApiError } from "../api/http";
+import { fetchCentralSession } from "@/features/auth/api/central-auth-api";
+import { notifyUnauthorized } from "@/features/auth/model/session-events";
 import { IoTZonePanel } from "@/features/iot/components/iot-zone-panel";
 import { DEFAULT_ZONE_ID } from "@/features/iot/model/iot-zone";
 import { useEventSocket } from "../hooks/use-event-socket";
@@ -23,8 +26,29 @@ import type { EmergencyAction } from "./emergency-card";
 import { EmergencyFeed } from "./emergency-feed";
 import { SelectedEmergencyPanel, type MonitorSubscribe } from "./selected-emergency-panel";
 
-/** Container: owns emergency state, the monitor WebSocket and the REST actions. */
-export function CentralDashboard() {
+/**
+ * Before reconnecting after a close without code (the backend may reject the handshake before
+ * accepting it), confirm the session over REST so an expired cookie never loops reconnections.
+ */
+async function sessionStillValid(): Promise<boolean> {
+  try {
+    await fetchCentralSession();
+    return true;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      notifyUnauthorized();
+      return false;
+    }
+    return true;
+  }
+}
+
+interface CentralDashboardProps {
+  onLogout: () => void;
+}
+
+/** Container: owns emergency state, the monitor WebSocket and the REST actions. Rendered only with a session. */
+export function CentralDashboard({ onLogout }: CentralDashboardProps) {
   const [state, dispatch] = useReducer(emergenciesReducer, initialEmergenciesState);
   const [pendingActions, setPendingActions] = useState<Record<string, EmergencyAction>>({});
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +90,9 @@ export function CentralDashboard() {
       setConnectionEpoch((epoch) => epoch + 1);
       void resync();
     },
+    // 4401 / 4403: the session is gone or lacks permission; the gate shows the login.
+    onTerminalClose: () => notifyUnauthorized(),
+    canReconnect: sessionStillValid,
   });
 
   const handleAction = useCallback(async (id: string, action: EmergencyAction) => {
@@ -105,7 +132,11 @@ export function CentralDashboard() {
 
   return (
     <div className="flex h-dvh flex-col bg-bg text-ink">
-      <DashboardHeader socketStatus={socketStatus} activeCount={selectActiveCount(state)} />
+      <DashboardHeader
+        socketStatus={socketStatus}
+        activeCount={selectActiveCount(state)}
+        onLogout={onLogout}
+      />
       {coercedVictims.length > 0 ? <CoercionBanner victims={coercedVictims} /> : null}
       {error ? (
         <p role="alert" className="border-b border-warning/40 bg-warning/10 px-6 py-2 text-sm text-warning">

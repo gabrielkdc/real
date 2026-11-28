@@ -4,9 +4,10 @@ import { ConnectionIndicator } from "./connection-indicator";
 interface DashboardHeaderProps {
   socketStatus: SocketStatus;
   activeCount: number;
+  onLogout: () => void;
 }
 
-export function DashboardHeader({ socketStatus, activeCount }: DashboardHeaderProps) {
+export function DashboardHeader({ socketStatus, activeCount, onLogout }: DashboardHeaderProps) {
   return (
     <header className="flex items-center justify-between gap-4 border-b border-line bg-surface px-6 py-4">
       <div>
@@ -27,6 +28,14 @@ export function DashboardHeader({ socketStatus, activeCount }: DashboardHeaderPr
             {activeCount}
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={onLogout}
+          className="rounded-lg border border-line px-3 py-2 text-sm font-semibold text-ink hover:bg-elevated"
+        >
+          Cerrar sesión
+        </button>
       </div>
     </header>
   );

@@ -1,40 +1,64 @@
 "use client";
 
 import { useCallback, useReducer, useState } from "react";
-import { ApiError, fetchLiveEmergency } from "@/features/emergencies/api/emergencies-api";
+import { fetchLiveEmergency } from "@/features/emergencies/api/emergencies-api";
 import { ConnectionIndicator } from "@/features/emergencies/components/connection-indicator";
 import { useEventSocket } from "@/features/emergencies/hooks/use-event-socket";
 import { STATUS_LABELS, TRIGGER_LABELS } from "@/features/emergencies/model/trigger-labels";
+import { classifyLiveLinkError, linkStateFromClose, type LiveLinkState } from "../model/live-link";
 import { createLiveEmergencyState, liveEmergencyReducer } from "../model/live-emergency-reducer";
 import { EmergencyLiveView } from "./emergency-live-view";
 
 const timeFormatter = new Intl.DateTimeFormat("es-MX", { hour: "2-digit", minute: "2-digit" });
 
-/** Public, mobile-first view opened from the Telegram link: GPS, status/coercion and live audio. */
+const CLOSED_LINK_COPY: Record<Exclude<LiveLinkState, "open">, { title: string; body: string }> = {
+  expired: {
+    title: "Este enlace ya venció",
+    body: "Por seguridad, los enlaces de alerta dejan de funcionar 30 minutos después de cerrar la emergencia.",
+  },
+  "not-found": {
+    title: "Enlace no válido",
+    body: "Revisa que el enlace esté completo o pide uno nuevo a la Central Vecinal.",
+  },
+};
+
+/**
+ * Public, mobile-first view opened from the Telegram link (no login): GPS, status/coercion and live
+ * audio. The ephemeral token in the URL is the only credential; 410 / close 4410 end the view.
+ */
 export function LiveEmergencyPage({ token }: { token: string }) {
   const [state, dispatch] = useReducer(liveEmergencyReducer, null, createLiveEmergencyState);
-  const [notFound, setNotFound] = useState(false);
+  const [linkState, setLinkState] = useState<LiveLinkState>("open");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<LiveLinkState> => {
     try {
       const detail = await fetchLiveEmergency(token);
       dispatch({ type: "hydrate", detail, at: Date.now() });
+      return "open";
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) setNotFound(true);
+      const next = classifyLiveLinkError(error);
+      if (next !== "open") setLinkState(next);
+      return next;
     }
   }, [token]);
 
-  // An unknown token is rejected at handshake (no close code to read), so REST 404 decides.
-  const socketStatus = useEventSocket(notFound ? null : `/ws/live/${encodeURIComponent(token)}`, {
-    onEvent: (message) => dispatch({ type: "event", message, at: Date.now() }),
-    onOpen: () => void load(),
-  });
+  const socketStatus = useEventSocket(
+    linkState === "open" ? `/ws/live/${encodeURIComponent(token)}` : null,
+    {
+      onEvent: (message) => dispatch({ type: "event", message, at: Date.now() }),
+      onOpen: () => void load(),
+      onTerminalClose: (code) => setLinkState(linkStateFromClose(code)),
+      // A rejected handshake only shows close 1006, so REST decides whether the link still works.
+      canReconnect: async () => (await load()) === "open",
+    },
+  );
 
-  if (notFound) {
+  if (linkState !== "open") {
+    const copy = CLOSED_LINK_COPY[linkState];
     return (
       <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center gap-2 p-6 text-center">
-        <h1 className="text-xl font-bold text-ink">Enlace no válido o expirado</h1>
-        <p className="text-sm text-muted">Pide a la Central Vecinal un enlace nuevo.</p>
+        <h1 className="text-xl font-bold text-ink">{copy.title}</h1>
+        <p className="text-sm text-muted">{copy.body}</p>
       </main>
     );
   }

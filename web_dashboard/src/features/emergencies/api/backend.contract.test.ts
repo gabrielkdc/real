@@ -1,5 +1,5 @@
-// Contract test against a running FastAPI backend. Skipped unless NEXT_PUBLIC_API_BASE_URL is set:
-//   NEXT_PUBLIC_API_BASE_URL=http://localhost:8000 npm run test:contract
+// Contract test against a running FastAPI backend. Skipped unless API_BASE_URL is set:
+//   API_BASE_URL=http://localhost:8000 npm run test:contract
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MonitorEvent, MonitorEventName } from "../model/contracts";
 import { emergenciesReducer, initialEmergenciesState } from "../model/emergencies-reducer";

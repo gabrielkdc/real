@@ -8,12 +8,8 @@ FROM node:24-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# NEXT_PUBLIC_* values are inlined at build time; empty means same-origin via Caddy.
-ARG NEXT_PUBLIC_API_BASE_URL=""
-ARG NEXT_PUBLIC_WS_BASE_URL=""
-ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL \
-    NEXT_PUBLIC_WS_BASE_URL=$NEXT_PUBLIC_WS_BASE_URL \
-    NEXT_TELEMETRY_DISABLED=1
+# The browser is always same-origin (Caddy routes /api and /ws); no backend URL is baked in.
+ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 FROM node:24-alpine AS runner

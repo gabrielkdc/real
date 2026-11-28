@@ -1,5 +1,5 @@
 // Contract test for the IoT simulator against a running FastAPI backend. Skipped unless
-// NEXT_PUBLIC_API_BASE_URL is set: NEXT_PUBLIC_API_BASE_URL=http://localhost:8000 npm run test:contract
+// API_BASE_URL is set: API_BASE_URL=http://localhost:8000 npm run test:contract
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { API_BASE_URL, resolveApiUrl } from "@/features/emergencies/api/endpoints";
 import type { IoTZoneState, MonitorEvent } from "@/features/emergencies/model/contracts";

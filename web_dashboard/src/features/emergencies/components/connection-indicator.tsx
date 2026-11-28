@@ -4,6 +4,7 @@ const STATUS_STYLES: Record<SocketStatus, { label: string; dot: string; text: st
   ONLINE: { label: "EN LÍNEA", dot: "bg-success", text: "text-success" },
   RECONNECTING: { label: "RECONECTANDO", dot: "bg-warning animate-pulse", text: "text-warning" },
   CONNECTING: { label: "CONECTANDO", dot: "bg-muted animate-pulse", text: "text-muted" },
+  CLOSED: { label: "DESCONECTADO", dot: "bg-danger", text: "text-danger" },
 };
 
 export function ConnectionIndicator({ status }: { status: SocketStatus }) {

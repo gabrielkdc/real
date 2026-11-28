@@ -1,5 +1,5 @@
 // Contract test for the live view against a running FastAPI backend. Skipped unless
-// NEXT_PUBLIC_API_BASE_URL is set: NEXT_PUBLIC_API_BASE_URL=http://localhost:8000 npm run test:contract
+// API_BASE_URL is set: API_BASE_URL=http://localhost:8000 npm run test:contract
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fetchLiveEmergency } from "@/features/emergencies/api/emergencies-api";
 import { API_BASE_URL, resolveApiUrl } from "@/features/emergencies/api/endpoints";

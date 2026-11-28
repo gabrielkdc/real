@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 describe("emergencies api", () => {
-  it("sends a JSON body on acknowledge (FastAPI rejects a missing body with 422)", async () => {
+  it("sends an empty JSON body on acknowledge: acknowledged_by comes from the credential", async () => {
     const fetchMock = vi.fn(() => okJson({ emergency_id: "emg_101" }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -19,7 +19,7 @@ describe("emergencies api", () => {
       "/api/v1/emergencies/emg_101/acknowledge",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ acknowledged_by: "Central Vecinal" }),
+        body: JSON.stringify({}),
       }),
     );
   });

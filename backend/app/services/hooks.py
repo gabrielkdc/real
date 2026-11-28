@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Any
 
 from app.database import db_session
+from app.services.background import spawn
 from app.services.mqtt_client import publish_iot_alarm
 from app.services.notifications import notify_coercion_detected, notify_emergency_created
 from app.ws.hub import ws_hub
@@ -61,23 +61,14 @@ class EventHooks:
             "created_at": payload.get("created_at"),
         }
 
-        tasks = [
-            ws_hub.broadcast_event(
-                "emergency.created",
-                ws_data,
-                guardian_ids=guardian_ids,
-                ephemeral_token=payload.get("ephemeral_token"),
-            )
-        ]
-
-        send_text = bool(payload.get("send_text", True))
-        if send_text:
-            tasks.append(notify_emergency_created(payload))
-
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-        for res in results:
-            if isinstance(res, Exception):
-                logger.warning("on_emergency_created task failed: %s", res)
+        await ws_hub.broadcast_event(
+            "emergency.created",
+            ws_data,
+            guardian_ids=guardian_ids,
+            ephemeral_token=payload.get("ephemeral_token"),
+        )
+        if bool(payload.get("send_text", True)):
+            spawn(notify_emergency_created(payload))
 
     async def on_audio_chunk_uploaded(self, payload: dict[str, Any]) -> None:
         guardian_ids = _resolve_guardian_ids(payload.get("user_id"), payload.get("iot_zone"))
@@ -133,19 +124,14 @@ class EventHooks:
             "coercion_detected": True,
             "message": payload.get("message", "Intento de cancelación bajo coacción detectado"),
         }
-        results = await asyncio.gather(
-            ws_hub.broadcast_event(
-                "emergency.coercion",
-                ws_data,
-                guardian_ids=guardian_ids,
-                ephemeral_token=payload.get("ephemeral_token"),
-            ),
-            notify_coercion_detected(payload),
-            return_exceptions=True,
+        await ws_hub.broadcast_event(
+            "emergency.coercion",
+            ws_data,
+            guardian_ids=guardian_ids,
+            ephemeral_token=payload.get("ephemeral_token"),
         )
-        for res in results:
-            if isinstance(res, Exception):
-                logger.warning("on_coercion_detected task failed: %s", res)
+        # Off the request path: the aggressor must not be able to time Telegram latency.
+        spawn(notify_coercion_detected(payload))
 
     async def on_emergency_resolved(self, payload: dict[str, Any]) -> None:
         guardian_ids = _resolve_guardian_ids(payload.get("user_id"), payload.get("iot_zone"))
@@ -168,12 +154,8 @@ class EventHooks:
             "exterior_lights_on": bool(payload["exterior_lights_on"]),
             "community_siren_on": bool(payload["community_siren_on"]),
         }
-        results = await asyncio.gather(
-            ws_hub.broadcast_event(
-                "iot.updated",
-                ws_data,
-                guardian_ids=guardian_ids,
-            ),
+        await ws_hub.broadcast_event("iot.updated", ws_data, guardian_ids=guardian_ids)
+        spawn(
             publish_iot_alarm(
                 zone_id,
                 exterior_lights_on=bool(payload["exterior_lights_on"]),
@@ -181,12 +163,8 @@ class EventHooks:
                 emergency_id=payload.get("emergency_id"),
                 command=payload.get("command"),
                 timestamp_utc=payload.get("updated_at"),
-            ),
-            return_exceptions=True,
+            )
         )
-        for res in results:
-            if isinstance(res, Exception):
-                logger.warning("on_iot_updated task failed: %s", res)
 
 
 event_hooks = EventHooks()

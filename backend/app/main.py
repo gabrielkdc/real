@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import logging
 from typing import AsyncIterator
 
 from fastapi import FastAPI
@@ -9,12 +10,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import audio, emergencies, health, iot, users, ws
 from app.config import settings
 from app.database import init_db
+from app.services.background import drain
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_db()
+    # httpx logs full request URLs at INFO, which include the Telegram bot token.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     yield
+    await drain(8.0)
 
 
 def create_app() -> FastAPI:

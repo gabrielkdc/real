@@ -26,6 +26,12 @@ class Settings:
     audio_max_chunk_bytes: int = field(
         default_factory=lambda: int(os.getenv("AUDIO_MAX_CHUNK_BYTES", str(5 * 1024 * 1024)))
     )
+    audio_max_emergency_bytes: int = field(
+        default_factory=lambda: int(os.getenv("AUDIO_MAX_EMERGENCY_BYTES", str(100 * 1024 * 1024)))
+    )
+    audio_min_free_bytes: int = field(
+        default_factory=lambda: int(os.getenv("AUDIO_MIN_FREE_BYTES", str(500 * 1024 * 1024)))
+    )
     cors_origins: list[str] = field(
         default_factory=lambda: _parse_cors_origins(os.getenv("CORS_ORIGINS", "*"))
     )

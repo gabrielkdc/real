@@ -75,8 +75,8 @@ git pull --ff-only && docker compose up -d --build && docker compose restart cad
 
 **Backend** (`../backend/Dockerfile`)
 - Escucha en `0.0.0.0:8000`, con `GET /api/v1/health`; la imagen incluye `python` (el healthcheck usa `urllib`, no `curl`).
-- Arranca `uvicorn` por CLI (así lee `WEB_CONCURRENCY=1` y `UVICORN_ACCESS_LOG=false`). **Un solo worker**: el hub WebSocket vive en memoria y SQLite admite un solo escritor a la vez.
-- No registra tokens: `httpx` escribe la URL de Telegram (incluye el token del bot) en nivel INFO; sube ese logger a WARNING.
+- Arranca `uvicorn` por CLI (así lee `WEB_CONCURRENCY=1`, `UVICORN_ACCESS_LOG=false` y `UVICORN_LOG_LEVEL=warning`). **Un solo worker**: el hub WebSocket vive en memoria y SQLite admite un solo escritor a la vez.
+- No registra tokens: `httpx`/`httpcore` quedan en WARNING (su INFO incluye la URL de Telegram con el token del bot) y los logs del backend omiten el texto de las excepciones. `UVICORN_LOG_LEVEL=warning` evita que `uvicorn.error` registre `/ws/live/{token}` en INFO (`UVICORN_ACCESS_LOG` no lo cubre).
 - Datos en `/data` (`aegis.db`) y `/tmp/audio_chunks`. Si la imagen corre sin root, debe crear ambos directorios y hacer `chown` al usuario en el Dockerfile (los volúmenes nuevos heredan ese dueño).
 - Variables recibidas: `PUBLIC_BASE_URL` (= `https://$DOMAIN`), `JWT_SECRET`, `TELEGRAM_*`, `TWILIO_*`, `MQTT_BROKER_HOST/PORT`, `AUDIO_RETENTION_MINUTES`.
 

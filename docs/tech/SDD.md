@@ -158,6 +158,8 @@ Una vez confirmada la emergencia (y **nunca antes**):
 
 ### 6.2 Endpoints REST (`FastAPI`)
 
+> Credenciales, permisos, invitaciones y cierres de WebSocket: [auth-contract.md](auth-contract.md). Prevalece sobre esta tabla.
+
 | Método | Endpoint | Propósito |
 | :--- | :--- | :--- |
 | `GET` | `/api/v1/health` | Healthcheck para Docker / DigitalOcean |

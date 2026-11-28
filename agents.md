@@ -9,7 +9,7 @@ Silent emergency detector for mobile (**React Native + Expo**), disguised as a c
 | Domain | Status | Summary | Reference |
 |--------|--------|---------|-----------|
 | **UI / UX** | Approved (MVP) | Two-world stealth UI: playable **ChromaTap** game (`pastelLight` / `neonDark`) + hidden dark **Vault** (`vaultDark`) with `3-tap` toggle, **Coercion sequence** (`4→2→3→1`), **Pocket Mode**, and **Guardian Mode**. | [docs/ui/stealth-ui-proposal.md](docs/ui/stealth-ui-proposal.md) |
-| **Tech (SDD)** | Approved (MVP) | Stack: **Expo (TS)** (2-tier: Expo Go -> EAS Dev Build Android), **FastAPI + WebSockets + SQLite**, **Next.js** Central Dashboard + IoT Simulator, **Telegram Bot API** (+ optional Twilio), deployed via **Docker Compose + Caddy** on DigitalOcean Ubuntu 26 VPS. | [docs/tech/SDD.md](docs/tech/SDD.md) |
+| **Tech (SDD)** | Approved (MVP) | Stack: **Expo (TS)** (2-tier: Expo Go -> EAS Dev Build Android), **FastAPI + WebSockets + SQLite**, **Next.js** Central Dashboard + IoT Simulator, **Telegram Bot API** (+ optional Twilio), deployed via **Docker Compose + Caddy** on DigitalOcean Ubuntu 26 VPS. | [docs/tech/SDD.md](docs/tech/SDD.md), [auth](docs/tech/auth-contract.md) |
 | **Business Rules** | Approved (MVP) | On-device trigger matrix (3-tap code, struggle, fall, OS voice keywords), sensitivity tiers (`Baja`/`Media`/`Alta`), Edge-First privacy, coercion protocol, and Protected vs. Guardian role behavior. | [docs/business/rules.md](docs/business/rules.md) |
 
 ## Non-Negotiable Safety & Stealth Rules

@@ -1,49 +1,53 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { buildGuardianWsUrl, resolveAudioChunkUrl } from '../services/api';
+import {
+  buildGuardianWsUrl,
+  getActiveEmergencies,
+  resolveAudioChunkUrl,
+} from '../services/api';
+import {
+  applyGuardianWsEvent,
+  buildGuardianAuthFrame,
+  parseActiveEmergencyRecord,
+  shouldReconnectGuardianWs,
+  type GuardianActiveAlert,
+  type GuardianAudioChunk,
+} from '../services/guardianProtocol';
 
-export interface GuardianAudioChunk {
-  readonly seq: number;
-  readonly url: string;
-  readonly durationMs: number;
-}
+export type { GuardianActiveAlert, GuardianAudioChunk };
 
-export interface GuardianActiveAlert {
-  readonly emergencyId: string;
-  readonly victimAlias: string;
-  readonly triggerType: string;
-  readonly coercionDetected: boolean;
-  readonly coercionMessage: string | null;
-  readonly location: { readonly lat: number; readonly lng: number } | null;
-  readonly batteryPct: number | null;
-  readonly iotZone: string;
-  readonly ephemeralToken: string | null;
-  readonly acknowledged: boolean;
-  readonly alarmActive: boolean;
-  readonly audioChunks: readonly GuardianAudioChunk[];
-  readonly receivedAt: string;
-}
-
-export type GuardianWsState = 'disconnected' | 'connecting' | 'connected';
+export type GuardianWsState =
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'auth_error';
 
 interface UseGuardianSocketOptions {
   readonly enabled: boolean;
   readonly backendUrl: string;
   readonly userId: string;
+  readonly deviceToken: string | null;
   readonly onAlertReceived?: (alert: GuardianActiveAlert) => void;
+  readonly onAlertResolved?: () => void;
 }
 
 const RECONNECT_DELAY_MS = 3000;
 
 /**
- * Connects to /ws/guardian/{user_id} when the device is in Guardian role.
- * Receives emergency.created, emergency.coercion, emergency.telemetry,
- * emergency.audio_chunk, and iot.updated events per SDD Section 6.3.
+ * Authenticated Guardian WebSocket client (/ws/guardian/{user_id}):
+ * - Sends {"type":"auth","token":"..."} immediately on open.
+ * - Transitions to 'connected' ONLY after receiving {"event":"auth.ok"}.
+ * - Loads GET /api/v1/emergencies/active upon auth.ok so no alerts are missed.
+ * - Never reconnects after terminal close codes 4401, 4403, or 4410.
+ * - Handles emergency.created, emergency.coercion, emergency.telemetry,
+ *   emergency.audio_chunk, emergency.acknowledged, emergency.resolved, and iot.updated.
  */
 export function useGuardianSocket({
   enabled,
   backendUrl,
   userId,
+  deviceToken,
   onAlertReceived,
+  onAlertResolved,
 }: UseGuardianSocketOptions) {
   const [connectionState, setConnectionState] =
     useState<GuardianWsState>('disconnected');
@@ -54,11 +58,44 @@ export function useGuardianSocket({
   const onAlertRef = useRef(onAlertReceived);
   onAlertRef.current = onAlertReceived;
 
+  const onResolvedRef = useRef(onAlertResolved);
+  onResolvedRef.current = onAlertResolved;
+
   const backendUrlRef = useRef(backendUrl);
   backendUrlRef.current = backendUrl;
 
+  const deviceTokenRef = useRef(deviceToken);
+  deviceTokenRef.current = deviceToken;
+
+  const recoverActiveEmergencies = useCallback(async () => {
+    const token = deviceTokenRef.current;
+    if (!token) {
+      return;
+    }
+    try {
+      const records = await getActiveEmergencies(backendUrlRef.current, token);
+      if (records.length > 0) {
+        const latest = parseActiveEmergencyRecord(records[0]);
+        setActiveAlert((prev) => {
+          if (prev && prev.emergencyId === latest.emergencyId) {
+            return {
+              ...prev,
+              acknowledged: prev.acknowledged || latest.acknowledged,
+              coercionDetected: prev.coercionDetected || latest.coercionDetected,
+              location: latest.location ?? prev.location,
+            };
+          }
+          onAlertRef.current?.(latest);
+          return latest;
+        });
+      }
+    } catch {
+      // Silent fallback; WS events continue to flow.
+    }
+  }, []);
+
   useEffect(() => {
-    if (!enabled || !backendUrl.trim() || !userId.trim()) {
+    if (!enabled || !backendUrl.trim() || !userId.trim() || !deviceToken) {
       setConnectionState('disconnected');
       return undefined;
     }
@@ -82,8 +119,12 @@ export function useGuardianSocket({
       }
 
       socket.onopen = () => {
-        if (!closedByCleanup) {
-          setConnectionState('connected');
+        if (closedByCleanup || !socket) {
+          return;
+        }
+        const token = deviceTokenRef.current;
+        if (token) {
+          socket.send(buildGuardianAuthFrame(token));
         }
       };
 
@@ -96,109 +137,31 @@ export function useGuardianSocket({
           const eventName = parsed.event;
           const data = parsed.data ?? {};
 
-          if (eventName === 'emergency.created') {
-            const loc = data.location as
-              | { lat?: number; lng?: number }
-              | undefined;
-            const nextAlert: GuardianActiveAlert = {
-              emergencyId: String(data.emergency_id ?? `emg_${Date.now()}`),
-              victimAlias: String(data.victim_alias ?? 'Contacto protegido'),
-              triggerType: String(data.trigger_type ?? 'MANUAL_TEST'),
-              coercionDetected: Boolean(data.coercion_detected),
-              coercionMessage: data.coercion_detected
-                ? 'Alerta iniciada bajo coacción'
-                : null,
-              location:
-                loc && typeof loc.lat === 'number' && typeof loc.lng === 'number'
-                  ? { lat: loc.lat, lng: loc.lng }
-                  : null,
-              batteryPct: null,
-              iotZone: String(data.iot_zone ?? 'cuadra_chihuahua_01'),
-              ephemeralToken:
-                typeof data.ephemeral_token === 'string'
-                  ? data.ephemeral_token
-                  : null,
-              acknowledged: false,
-              alarmActive: true,
-              audioChunks: [],
-              receivedAt: new Date().toISOString(),
-            };
-            setActiveAlert(nextAlert);
-            onAlertRef.current?.(nextAlert);
-          } else if (eventName === 'emergency.coercion') {
-            setActiveAlert((prev) => {
-              if (!prev) {
-                return prev;
-              }
-              return {
-                ...prev,
-                coercionDetected: true,
-                coercionMessage: String(
-                  data.message ??
-                    'Intento de cancelación bajo coacción detectado'
-                ),
-              };
-            });
-          } else if (eventName === 'emergency.telemetry') {
-            setActiveAlert((prev) => {
-              if (!prev) {
-                return prev;
-              }
-              const lat =
-                typeof data.lat === 'number' ? data.lat : prev.location?.lat;
-              const lng =
-                typeof data.lng === 'number' ? data.lng : prev.location?.lng;
-              return {
-                ...prev,
-                location:
-                  typeof lat === 'number' && typeof lng === 'number'
-                    ? { lat, lng }
-                    : prev.location,
-                batteryPct:
-                  typeof data.battery_pct === 'number'
-                    ? data.battery_pct
-                    : prev.batteryPct,
-              };
-            });
-          } else if (eventName === 'emergency.audio_chunk') {
-            const seq = Number(data.seq ?? 0);
-            const rawUrl = String(data.url ?? '');
-            const durationMs = Number(data.duration_ms ?? 2500);
-            if (!rawUrl) {
-              return;
-            }
-            const fullUrl = resolveAudioChunkUrl(
-              backendUrlRef.current,
-              rawUrl
-            );
-            setActiveAlert((prev) => {
-              if (!prev) {
-                return prev;
-              }
-              if (prev.audioChunks.some((chunk) => chunk.seq === seq)) {
-                return prev;
-              }
-              return {
-                ...prev,
-                audioChunks: [
-                  ...prev.audioChunks,
-                  { seq, url: fullUrl, durationMs },
-                ],
-              };
-            });
-          } else if (eventName === 'iot.updated') {
-            setActiveAlert((prev) => {
-              if (!prev) {
-                return prev;
-              }
-              return {
-                ...prev,
-                alarmActive: Boolean(
-                  data.exterior_lights_on || data.community_siren_on
-                ),
-              };
-            });
+          if (!eventName) {
+            return;
           }
+
+          if (eventName === 'auth.ok') {
+            setConnectionState('connected');
+            void recoverActiveEmergencies();
+            return;
+          }
+
+          setActiveAlert((prev) => {
+            const transition = applyGuardianWsEvent(
+              prev,
+              eventName,
+              data,
+              (rawUrl) => resolveAudioChunkUrl(backendUrlRef.current, rawUrl)
+            );
+            if (transition.isNewAlert && transition.nextAlert) {
+              onAlertRef.current?.(transition.nextAlert);
+            }
+            if (transition.wasResolved) {
+              onResolvedRef.current?.();
+            }
+            return transition.nextAlert;
+          });
         } catch {
           // Ignore malformed WS frames.
         }
@@ -208,8 +171,13 @@ export function useGuardianSocket({
         socket?.close();
       };
 
-      socket.onclose = () => {
+      socket.onclose = (closeEvent) => {
         if (closedByCleanup) {
+          return;
+        }
+        const code = typeof closeEvent?.code === 'number' ? closeEvent.code : 1006;
+        if (!shouldReconnectGuardianWs(code)) {
+          setConnectionState('auth_error');
           return;
         }
         setConnectionState('disconnected');
@@ -226,7 +194,7 @@ export function useGuardianSocket({
       }
       socket?.close();
     };
-  }, [enabled, backendUrl, userId]);
+  }, [enabled, backendUrl, userId, deviceToken, recoverActiveEmergencies]);
 
   const markAcknowledged = useCallback(() => {
     setActiveAlert((prev) => (prev ? { ...prev, acknowledged: true } : prev));

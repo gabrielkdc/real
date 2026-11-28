@@ -11,6 +11,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import type {
+  GuardianActiveAlert,
+  GuardianWsState,
+} from '../hooks/useGuardianSocket';
 import { buildPayloadPreviewLines } from '../logic/stealthSequences';
 import { checkBackendHealth } from '../services/api';
 import { radius, spacing, themes } from '../theme/tokens';
@@ -34,6 +38,9 @@ interface VaultScreenProps {
   readonly settings: AppSettings;
   readonly activeEmergencyId: string | null;
   readonly chunksUploaded: number;
+  readonly guardianWsState: GuardianWsState;
+  readonly guardianAlert: GuardianActiveAlert | null;
+  readonly onOpenGuardianViewer: () => void;
   readonly onClose: () => void;
   readonly onUpdateSettings: (patch: Partial<AppSettings>) => void;
   readonly onAddKeyword: (word: string) => boolean;
@@ -50,6 +57,9 @@ export function VaultScreen({
   settings,
   activeEmergencyId,
   chunksUploaded,
+  guardianWsState,
+  guardianAlert,
+  onOpenGuardianViewer,
   onClose,
   onUpdateSettings,
   onAddKeyword,
@@ -307,6 +317,32 @@ export function VaultScreen({
                     );
                   })}
                 </View>
+                <Text style={[styles.rowDesc, { marginTop: spacing.sm }]}>
+                  WebSocket Guardián:{' '}
+                  {guardianWsState === 'connected'
+                    ? 'Conectado'
+                    : guardianWsState === 'connecting'
+                      ? 'Conectando...'
+                      : 'Desconectado'}
+                </Text>
+                {guardianAlert ? (
+                  <Pressable
+                    onPress={onOpenGuardianViewer}
+                    style={[
+                      styles.primaryBtn,
+                      {
+                        marginTop: spacing.sm,
+                        backgroundColor: guardianAlert.coercionDetected
+                          ? V.danger
+                          : V.accent,
+                      },
+                    ]}
+                  >
+                    <Text style={styles.primaryBtnText}>
+                      Abrir Visor de Emergencia ({guardianAlert.victimAlias})
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
           </View>

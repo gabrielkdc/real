@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  acknowledgeEmergency,
+  buildGuardianWsUrl,
   buildTriggerPayload,
   normalizeBaseUrl,
+  resolveAudioChunkUrl,
   resolveEmergency,
+  sendIotCommand,
   sendTelemetry,
   triggerEmergency,
   type FetchLike,
@@ -139,4 +143,60 @@ test('triggerEmergency, sendTelemetry, and resolveEmergency hit exact SDD endpoi
   assert.equal(calls[2].url, 'https://aegis.example.com/api/v1/emergencies/emg_101/resolve');
   assert.deepEqual(calls[2].body, { is_duress: true });
   assert.deepEqual(calls[3].body, { is_duress: false });
+});
+
+test('Guardian helpers build WebSocket URL, resolve audio URLs, and call acknowledge/IoT endpoints', async () => {
+  assert.equal(
+    buildGuardianWsUrl('https://aegis.example.com/', 'grd_01'),
+    'wss://aegis.example.com/ws/guardian/grd_01'
+  );
+  assert.equal(
+    buildGuardianWsUrl('http://10.0.0.5:8000', 'grd_01'),
+    'ws://10.0.0.5:8000/ws/guardian/grd_01'
+  );
+  assert.equal(
+    resolveAudioChunkUrl(
+      'https://aegis.example.com/',
+      '/api/v1/emergencies/emg_101/audio-chunks/1?token=tok_abc'
+    ),
+    'https://aegis.example.com/api/v1/emergencies/emg_101/audio-chunks/1?token=tok_abc'
+  );
+
+  const calls: Array<{ url: string; body: unknown }> = [];
+  const mockFetch: FetchLike = async (url, init) => {
+    calls.push({
+      url,
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : null,
+    });
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+
+  await acknowledgeEmergency(
+    'https://aegis.example.com',
+    'emg_101',
+    'grd_01',
+    mockFetch
+  );
+  await sendIotCommand(
+    'https://aegis.example.com',
+    'cuadra_chihuahua_01',
+    'ACTIVATE',
+    'emg_101',
+    mockFetch
+  );
+
+  assert.equal(
+    calls[0].url,
+    'https://aegis.example.com/api/v1/emergencies/emg_101/acknowledge'
+  );
+  assert.equal(
+    calls[1].url,
+    'https://aegis.example.com/api/v1/iot/cuadra_chihuahua_01/command'
+  );
+  assert.deepEqual(calls[1].body, {
+    command: 'ACTIVATE',
+    emergency_id: 'emg_101',
+    exterior_lights_on: true,
+    community_siren_on: true,
+  });
 });

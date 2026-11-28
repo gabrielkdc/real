@@ -15,10 +15,17 @@ export interface EmergencyContact {
   readonly telegramChatId?: string;
 }
 
+export type SilentTriggerType =
+  | 'COERCION_SEQUENCE'
+  | 'MANUAL_TEST'
+  | 'TACTILE_3_TAP'
+  | 'KINEMATIC_FALL'
+  | 'KINEMATIC_STRUGGLE';
+
 export interface SilentEvent {
   readonly id: string;
   readonly timestamp: string;
-  readonly triggerType: 'COERCION_SEQUENCE' | 'MANUAL_TEST';
+  readonly triggerType: SilentTriggerType;
   readonly coercionDetected: boolean;
   readonly details: string;
 }

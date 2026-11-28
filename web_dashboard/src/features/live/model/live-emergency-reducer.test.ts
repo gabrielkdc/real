@@ -44,7 +44,7 @@ const detail = (overrides: Partial<EmergencyDetail> = {}): EmergencyDetail => ({
 });
 
 const event = (state: LiveEmergencyState, message: MonitorEvent) =>
-  liveEmergencyReducer(state, { type: "event", message });
+  liveEmergencyReducer(state, { type: "event", message, at: 0 });
 
 const telemetry = (recorded_at: string, lat: number): MonitorEvent => ({
   event: "emergency.telemetry",
@@ -56,25 +56,27 @@ describe("liveEmergencyReducer", () => {
     const state = liveEmergencyReducer(createLiveEmergencyState("emg_101"), {
       type: "hydrate",
       detail: detail(),
+      at: 0,
     });
 
     expect(state.hydrated).toBe(true);
     expect(state.emergency?.victim_alias).toBe("María G.");
     expect(state.track).toEqual([
-      { lat: 28.6353, lng: -106.0889, recorded_at: "2026-11-28T22:10:00.000Z" },
+      { lat: 28.6353, lng: -106.0889, recorded_at: "2026-11-28T22:10:00.000Z", battery_pct: 78 },
     ]);
     expect(state.chunks.map((c) => c.seq)).toEqual([1]);
   });
 
   it("ignores a detail for another emergency (stale request after re-selection)", () => {
     const initial = createLiveEmergencyState("emg_202");
-    expect(liveEmergencyReducer(initial, { type: "hydrate", detail: detail() })).toBe(initial);
+    expect(liveEmergencyReducer(initial, { type: "hydrate", detail: detail(), at: 0 })).toBe(initial);
   });
 
   it("appends telemetry to the track and updates battery and location", () => {
     const hydrated = liveEmergencyReducer(createLiveEmergencyState("emg_101"), {
       type: "hydrate",
       detail: detail(),
+      at: 0,
     });
 
     const state = event(hydrated, telemetry("2026-11-28T22:10:05.000Z", 28.6354));
@@ -88,6 +90,7 @@ describe("liveEmergencyReducer", () => {
     const hydrated = liveEmergencyReducer(createLiveEmergencyState("emg_101"), {
       type: "hydrate",
       detail: detail(),
+      at: 0,
     });
 
     const state = event(hydrated, telemetry("2026-11-28T22:10:00.000Z", 28.6353));
@@ -103,7 +106,7 @@ describe("liveEmergencyReducer", () => {
     });
     state = event(state, telemetry("2026-11-28T22:10:05.000Z", 28.6354));
 
-    state = liveEmergencyReducer(state, { type: "hydrate", detail: detail() });
+    state = liveEmergencyReducer(state, { type: "hydrate", detail: detail(), at: 0 });
 
     expect(state.chunks.map((c) => c.seq)).toEqual([1, 2]);
     expect(state.track.map((p) => p.recorded_at)).toEqual([
@@ -116,6 +119,7 @@ describe("liveEmergencyReducer", () => {
     const hydrated = liveEmergencyReducer(createLiveEmergencyState("emg_101"), {
       type: "hydrate",
       detail: detail(),
+      at: 0,
     });
 
     expect(
@@ -139,6 +143,7 @@ describe("liveEmergencyReducer", () => {
     let state = liveEmergencyReducer(createLiveEmergencyState("emg_101"), {
       type: "hydrate",
       detail: detail(),
+      at: 0,
     });
     state = event(state, {
       event: "emergency.coercion",
@@ -170,6 +175,7 @@ describe("selectMapCenter", () => {
     const hydrated = liveEmergencyReducer(createLiveEmergencyState("emg_101"), {
       type: "hydrate",
       detail: detail(),
+      at: 0,
     });
     const state = event(hydrated, telemetry("2026-11-28T22:10:05.000Z", 28.7));
 

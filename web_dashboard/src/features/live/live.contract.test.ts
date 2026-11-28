@@ -93,7 +93,9 @@ describe.skipIf(!backend)("live view contract", () => {
     }
 
     let state = createLiveEmergencyState(null);
-    for (const message of received) state = liveEmergencyReducer(state, { type: "event", message });
+    for (const message of received) {
+      state = liveEmergencyReducer(state, { type: "event", message, at: Date.now() });
+    }
 
     const played: number[] = [];
     for (let cursor = 0, next = pickNext(state.chunks, 0); next; next = pickNext(state.chunks, cursor)) {

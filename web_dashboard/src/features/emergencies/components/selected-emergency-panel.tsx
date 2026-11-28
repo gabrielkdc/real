@@ -2,6 +2,7 @@
 
 import { useEffect, useReducer } from "react";
 import { EmergencyLiveView } from "@/features/live/components/emergency-live-view";
+import { EvidencePanel } from "@/features/live/components/evidence-panel";
 import {
   createLiveEmergencyState,
   liveEmergencyReducer,
@@ -28,7 +29,7 @@ export function SelectedEmergencyPanel({
   const [state, dispatch] = useReducer(liveEmergencyReducer, emergencyId, createLiveEmergencyState);
 
   useEffect(
-    () => subscribe((message) => dispatch({ type: "event", message })),
+    () => subscribe((message) => dispatch({ type: "event", message, at: Date.now() })),
     [subscribe],
   );
 
@@ -36,7 +37,7 @@ export function SelectedEmergencyPanel({
     let cancelled = false;
     fetchEmergency(emergencyId)
       .then((detail) => {
-        if (!cancelled) dispatch({ type: "hydrate", detail });
+        if (!cancelled) dispatch({ type: "hydrate", detail, at: Date.now() });
       })
       .catch(() => {
         // The feed still shows the emergency; the panel keeps WebSocket data until the next resync.
@@ -60,6 +61,7 @@ export function SelectedEmergencyPanel({
         ) : null}
       </div>
       <EmergencyLiveView state={state} mapClassName="min-h-72 flex-1" />
+      <EvidencePanel state={state} />
     </section>
   );
 }

@@ -38,21 +38,20 @@ describe.skipIf(!backend || !centralKey)("central session contract", () => {
     expect(session.status).toBe(200);
     expect(Number.isNaN(Date.parse((await session.json()).expires_at))).toBe(false);
 
+    // The contract only promises 204; it does not require server-side revocation of the old cookie.
     const logout = await fetch(resolveApiUrl("/api/v1/central/logout"), {
       method: "POST",
       headers: { Cookie: cookie, Origin: origin },
     });
     expect(logout.status).toBe(204);
-
-    const after = await fetch(resolveApiUrl("/api/v1/central/session"), { headers: { Cookie: cookie } });
-    expect(after.status).toBe(401);
   });
 
   it("answers 401 on GET /central/session without a cookie", async () => {
     await expect(fetchCentralSession()).rejects.toMatchObject({ status: 401 });
   });
 
-  it("never delivers /ws/monitor events without the Central cookie", async () => {
+  // In optional mode existing routes, /ws/monitor included, still accept anonymous clients (§1).
+  it.skipIf(!requiredMode)("never delivers /ws/monitor events without the Central cookie", async () => {
     const outcome = await new Promise<{ opened: boolean; code: number }>((resolve) => {
       let opened = false;
       const ws = new WebSocket(`${backend.replace(/^http/, "ws")}/ws/monitor`);

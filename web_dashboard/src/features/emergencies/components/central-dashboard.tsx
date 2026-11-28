@@ -44,7 +44,8 @@ async function sessionStillValid(): Promise<boolean> {
 }
 
 interface CentralDashboardProps {
-  onLogout: () => void;
+  /** Rejects when the backend could not close the session; the dashboard then stays open. */
+  onLogout: () => Promise<void>;
 }
 
 /** Container: owns emergency state, the monitor WebSocket and the REST actions. Rendered only with a session. */
@@ -121,6 +122,15 @@ export function CentralDashboard({ onLogout }: CentralDashboardProps) {
     }
   }, []);
 
+  const handleLogout = async () => {
+    setError(null);
+    try {
+      await onLogout();
+    } catch {
+      setError("No se pudo cerrar la sesión. Revisa la conexión e intenta de nuevo.");
+    }
+  };
+
   const emergencies = selectSortedEmergencies(state);
   const coercedVictims = emergencies
     .filter((e) => e.coercion_detected)
@@ -135,7 +145,7 @@ export function CentralDashboard({ onLogout }: CentralDashboardProps) {
       <DashboardHeader
         socketStatus={socketStatus}
         activeCount={selectActiveCount(state)}
-        onLogout={onLogout}
+        onLogout={() => void handleLogout()}
       />
       {coercedVictims.length > 0 ? <CoercionBanner victims={coercedVictims} /> : null}
       {error ? (

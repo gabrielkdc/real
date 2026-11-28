@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/features/emergencies/api/http";
-import { initialSessionState, loginErrorMessage, sessionReducer } from "./session";
+import {
+  initialSessionState,
+  loginErrorMessage,
+  SessionNotKeptError,
+  sessionReducer,
+} from "./session";
 
 describe("sessionReducer", () => {
   it("starts checking the session before showing anything", () => {
@@ -66,6 +71,10 @@ describe("loginErrorMessage", () => {
     [new ApiError("x", 429), "Demasiados intentos. Espera un minuto e inténtalo de nuevo."],
     [new ApiError("x", 500), "No se pudo iniciar sesión. Intenta de nuevo."],
     [new TypeError("Failed to fetch"), "No se pudo iniciar sesión. Intenta de nuevo."],
+    [
+      new SessionNotKeptError(),
+      "La clave es correcta, pero el navegador no guardó la sesión. Abre la Central por HTTPS.",
+    ],
   ])("maps %s to a Spanish message", (error, message) => {
     expect(loginErrorMessage(error)).toBe(message);
   });

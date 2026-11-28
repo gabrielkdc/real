@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { CentralDashboard } from "@/features/emergencies/components/central-dashboard";
 import { ApiError } from "@/features/emergencies/api/http";
-import { fetchCentralSession, loginCentral, logoutCentral } from "../api/central-auth-api";
+import { fetchCentralSession } from "../api/central-auth-api";
 import { initialSessionState, sessionReducer } from "../model/session";
 import { subscribeUnauthorized } from "../model/session-events";
+import { loginAndReadSession, logoutAndConfirm } from "./central-session-actions";
 import { LoginScreen } from "./login-screen";
 
 /** Longest delay setTimeout accepts; the 12 h Central session is far below it. */
@@ -44,6 +45,7 @@ export function CentralAuthGate() {
 
   useEffect(() => subscribeUnauthorized(() => dispatch({ type: "unauthorized" })), []);
 
+  // Compares the server expiry with the browser clock; with clock skew the next REST 401 still applies.
   const expiresAt = session.status === "authenticated" ? session.expiresAt : null;
   useEffect(() => {
     if (!expiresAt) return;
@@ -54,17 +56,13 @@ export function CentralAuthGate() {
   }, [expiresAt]);
 
   const login = useCallback(async (key: string) => {
-    await loginCentral(key);
-    const { expires_at } = await fetchCentralSession();
-    dispatch({ type: "session-ok", expiresAt: expires_at });
+    dispatch({ type: "session-ok", expiresAt: await loginAndReadSession(key) });
   }, []);
 
+  // Rejects (dashboard stays open) when the backend could not close the session.
   const logout = useCallback(async () => {
-    try {
-      await logoutCentral();
-    } finally {
-      dispatch({ type: "logged-out" });
-    }
+    await logoutAndConfirm();
+    dispatch({ type: "logged-out" });
   }, []);
 
   const retry = () => {

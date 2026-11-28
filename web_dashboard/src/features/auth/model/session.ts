@@ -39,7 +39,18 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
   }
 }
 
+/** Login answered 204 but the next session check got 401: the browser did not keep the cookie. */
+export class SessionNotKeptError extends Error {
+  constructor() {
+    super("The Central session cookie was not kept by the browser");
+    this.name = "SessionNotKeptError";
+  }
+}
+
 export function loginErrorMessage(error: unknown): string {
+  if (error instanceof SessionNotKeptError) {
+    return "La clave es correcta, pero el navegador no guardó la sesión. Abre la Central por HTTPS.";
+  }
   if (error instanceof ApiError && error.status === 401) return "Clave incorrecta.";
   if (error instanceof ApiError && error.status === 429) {
     return "Demasiados intentos. Espera un minuto e inténtalo de nuevo.";

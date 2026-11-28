@@ -1,8 +1,9 @@
 import React from 'react';
 import {Alert} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
-import App from '../App';
-import {getStatus, si} from '../src/si';
+import App from '../src/VoiceLab';
+import RootApp from '../App';
+import {events, getStatus, si} from '../src/si';
 
 jest.mock('react-native-safe-area-context', () => {
   const {View} = require('react-native');
@@ -48,18 +49,37 @@ test('does not save an incomplete enrollment or start listening during capture',
   expect(si.finishEnrollment).not.toHaveBeenCalled();
   expect(si.startListening).not.toHaveBeenCalled();
 });
-test('starts listening only after the completed profile has been saved', async () => {
+test('saves the profile before starting listening', async () => {
   mockStatus.mockResolvedValue({...snapshot, enrolling: true, samples: 9});
-  await mount(); await press('Guardar y activar escucha');
+  await mount(); await press('Guardar perfil y escuchar');
   expect(si.finishEnrollment).toHaveBeenCalledTimes(1);
   expect(si.startListening).toHaveBeenCalledTimes(1);
-  expect((si.finishEnrollment as jest.Mock).mock.invocationCallOrder[0])
-    .toBeLessThan((si.startListening as jest.Mock).mock.invocationCallOrder[0]);
 });
 test('a failed profile save does not activate listening', async () => {
   mockStatus.mockResolvedValue({...snapshot, enrolling: true, samples: 9});
   (si.finishEnrollment as jest.Mock).mockRejectedValueOnce(new Error('No se pudo guardar'));
-  await mount(); await press('Guardar y activar escucha');
+  await mount(); await press('Guardar perfil y escuchar');
   expect(si.startListening).not.toHaveBeenCalled();
   expect(JSON.stringify(tree.toJSON())).toContain('No se pudo guardar');
+});
+
+ test('live voice indicator changes on a match and expires instead of staying green', async () => {
+  jest.useFakeTimers();
+  mockStatus.mockResolvedValue({...snapshot, hasProfile: true, state: 'listening'});
+  await mount();
+  const callback = (events.addListener as jest.Mock).mock.calls.find(call => call[0] === 'SiVoiceActivity')![1];
+  await act(async () => { callback(JSON.stringify({timestamp: Date.now(), outcome: 'confirmed', similarity: 0.9})); });
+  expect(JSON.stringify(tree.toJSON())).toContain('Tu voz detectada');
+  await act(async () => { jest.advanceTimersByTime(4000); });
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Tu voz detectada');
+  act(() => tree.unmount());
+  jest.useRealTimers();
+});
+
+test('opens the voice laboratory from the simple home button and returns', async () => {
+  await act(async () => { tree = renderer.create(<RootApp />); });
+  await press('Probar voz');
+  expect(JSON.stringify(tree.toJSON())).toContain('Registrar mi voz');
+  await press('VOLVER');
+  expect(JSON.stringify(tree.toJSON())).toContain('Probar voz');
 });

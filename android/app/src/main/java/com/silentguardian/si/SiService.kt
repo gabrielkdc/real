@@ -78,12 +78,35 @@ class SiService : Service() {
             val ring = AudioRing()
             SiRuntime.audioSamplesCaptured = 0
             var lastActivation = -160000L
+            var lastVoiceCheck = 0L
+            SiRuntime.lastVoice = null
             while (running) {
                 val count = input.read(buffer, 0, buffer.size)
                 check(count > 0) { "El micrófono dejó de entregar audio" }
                 val floats = FloatArray(count) { buffer[it] / 32768f }
                 ring.append(floats)
                 SiRuntime.audioSamplesCaptured = ring.total
+                if (ring.total - lastVoiceCheck >= 32000 && verificationBusy.compareAndSet(false, true)) {
+                    lastVoiceCheck = ring.total
+                    val fragment = ring.range(ring.total - 32000, ring.total)
+                    val voiceEngine = checkNotNull(engine)
+                    verifier.execute {
+                        try {
+                            var score: Float? = null
+                            try {
+                                score = VoiceCore.similarity(profile, voiceEngine.embedding(VoiceCore.prepare(fragment, 0.5f)))
+                            } catch (_: IllegalArgumentException) { }
+                            val event = JSONObject().put("timestamp", System.currentTimeMillis())
+                                .put("outcome", if (score == null) "silent" else VoiceCore.classify(score, true))
+                                .put("similarity", score?.toDouble() ?: JSONObject.NULL)
+                            if (running) {
+                                SiRuntime.lastVoice = event
+                                SiRuntime.emit("SiVoiceActivity", event)
+                            }
+                        } catch (e: Exception) { if (running) fail(e.message ?: "Falló la comparación de voz") }
+                        finally { verificationBusy.set(false) }
+                    }
+                }
                 if (recognizer.acceptWaveForm(buffer, count)) {
                     val result = JSONObject(recognizer.result)
                     val words = result.optJSONArray("result")
@@ -97,7 +120,6 @@ class SiService : Service() {
                         lastActivation = start
                         val fragment = try { ring.range(start.coerceAtLeast(0), end.coerceAtMost(ring.total)) }
                             catch (_: IllegalArgumentException) { FloatArray(0) }
-                        if (!verificationBusy.compareAndSet(false, true)) continue
                         val verificationEngine = checkNotNull(engine)
                         verifier.execute {
                         try {
@@ -120,7 +142,6 @@ class SiService : Service() {
                         SiRuntime.emit("SiEvaluation", event)
                         if (outcome == "confirmed") SiRuntime.emit("SiActivation", event)
                         } catch (e: Exception) { if (running) fail(e.message ?: "Falló la verificación SI") }
-                        finally { verificationBusy.set(false) }
                         }
                     }
                 }
@@ -128,6 +149,7 @@ class SiService : Service() {
         } catch (e: Exception) { if (running) fail(e.message ?: "Se interrumpió la escucha") }
         finally {
             running = false
+            SiRuntime.lastVoice = null
             manager.unregisterAudioRecordingCallback(recordingCallback)
             try { recorder?.stop() } catch (_: Exception) { }
             recorder?.release(); recorder = null

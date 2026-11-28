@@ -8,6 +8,7 @@ export type Evaluation = {
   experimental: boolean;
 };
 export type SiStatus = {
+  voice?: {timestamp: number; outcome: 'confirmed' | 'rejected' | 'doubtful' | 'silent'; similarity: number | null} | null;
   state: 'stopped' | 'starting' | 'listening' | 'enrolling' | 'error';
   message: string;
   hasProfile: boolean;

@@ -28,6 +28,7 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
     @ReactMethod fun getStatus(promise: Promise) = run(promise) {
         val store = SecureStore(context)
         JSONObject().put("state", SiRuntime.state).put("message", SiRuntime.message)
+            .put("voice", SiRuntime.lastVoice ?: JSONObject.NULL)
             .put("hasProfile", store.profile() != null).put("enrolling", enrolling).put("samples", vectors.size)
             .put("evaluations", JSONArray(store.read("evaluations") ?: "[]")).toString()
     }

@@ -9,6 +9,7 @@ object SiRuntime {
     @Volatile var state = "stopped"
     @Volatile var message = "La escucha está detenida"
     @Volatile var lastResult: JSONObject? = null
+    @Volatile var lastVoice: JSONObject? = null
     @Volatile var audioSamplesCaptured: Long = 0
     var react = WeakReference<ReactApplicationContext>(null)
     @Synchronized fun status(value: String, detail: String) {

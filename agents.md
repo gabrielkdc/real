@@ -14,6 +14,8 @@ Silent emergency detector for mobile (React Native), disguised as a casual color
 
 ## Quick References
 
+- Android voice test implementation: `App.tsx` (minimal entry), `src/VoiceLab.tsx` (enrollment and live microphone indicator). Continuous identity feedback is separate from the `auxilio` activation event. See [README.md](README.md) and [docs/validation.md](docs/validation.md).
+
 - Interactive UI prototype: `prototype/index.html`
 - React Native–ready design tokens: `prototype/design-tokens.json`
 - Project agent skills: `.agents/skills/react-native-design`, `.agents/skills/vercel-react-best-practices`

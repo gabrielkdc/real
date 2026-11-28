@@ -1,0 +1,2 @@
+# Applies to every authenticated user on listener 1884: read-only alarms.
+pattern read aegis/zone/+/alarm

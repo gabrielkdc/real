@@ -1,73 +1,33 @@
-# AGENTS.md — Guía para Agentes e Integrantes (*Project Aegis*)
+# Project Guide (`agents.md`)
 
-Este archivo define el contexto, las reglas de arquitectura y las convenciones obligatorias para cualquier agente de IA o desarrollador que contribuya a este repositorio.
+Silent emergency detector for mobile (**React Native + Expo**), disguised as a casual 4-pad color-sequence game (**ChromaTap**). Processes voice keywords and accelerometer patterns **100% on-device** to silently dispatch GPS, near-live ambient audio chunks, Telegram/SMS alerts, Guardian in-app alerts, and community IoT triggers without revealing the safety layer on screen.
 
-**Fuente de verdad técnica:** [docs/SDD.md](docs/SDD.md). Antes de implementar cualquier módulo o cambiar un contrato de API/eventos, lee la sección correspondiente del SDD.
+> **Documentation rule:** Keep this file compact. Record detailed decisions in domain-specific files under `docs/<domain>/` and link them from the index below.
 
----
+## Domain Index
 
-## 1. Resumen del Proyecto
+| Domain | Status | Summary | Reference |
+|--------|--------|---------|-----------|
+| **UI / UX** | Approved (MVP) | Two-world stealth UI: playable **ChromaTap** game (`pastelLight` / `neonDark`) + hidden dark **Vault** (`vaultDark`) with `3-tap` toggle, **Coercion sequence** (`4→2→3→1`), **Pocket Mode**, and **Guardian Mode**. | [docs/ui/stealth-ui-proposal.md](docs/ui/stealth-ui-proposal.md) |
+| **Tech (SDD)** | Approved (MVP) | Stack: **Expo (TS)** (2-tier: Expo Go -> EAS Dev Build Android), **FastAPI + WebSockets + SQLite**, **Next.js** Central Dashboard + IoT Simulator, **Telegram Bot API** (+ optional Twilio), deployed via **Docker Compose + Caddy** on DigitalOcean Ubuntu 26 VPS. | [docs/tech/SDD.md](docs/tech/SDD.md) |
+| **Business Rules** | Approved (MVP) | On-device trigger matrix (3-tap code, struggle, fall, OS voice keywords), sensitivity tiers (`Baja`/`Media`/`Alta`), Edge-First privacy, coercion protocol, and Protected vs. Guardian role behavior. | [docs/business/rules.md](docs/business/rules.md) |
 
-**Botón de Pánico Invisible (*Project Aegis*)** es un sistema silencioso de detección de violencia doméstica y emergencias para hackathon:
-- **App Móvil (`mobile_app/`, Flutter):** Se disfraza completamente como una calculadora funcional (`CalcPro` / Decoy UI). Corre un servicio en segundo plano con pantalla apagada que procesa **acelerómetro (DSP: 3 golpes rítmicos, caída/forcejeo)** y **micrófono (YAMNet/TFLite: gritos, vidrios rotos, golpes secos)** en un motor de fusión multimodal.
-- **Backend (`backend/`, FastAPI + WebSockets + MQTT):** Recibe disparos silenciosos, gestiona streaming de audio en vivo (WebRTC / fallback WebSocket PCM-Opus), telemetría GPS, alertas externas (Telegram/Twilio) y eventos IoT.
-- **Panel Central Vecinal (`web_dashboard/`, Next.js/React):** Muestra alertas en tiempo real, mapa GPS, reproductor de pre-buffer y audio en vivo, firmas acústicas detectadas y simulador/control IoT de luces exteriores y alarma comunitaria.
+## Non-Negotiable Safety & Stealth Rules
 
----
+1. **Zero-footprint active alert (Protected Mode):** Never wake the screen, vibrate loudly, play audio, or show notifications containing words like `"SOS"`, `"Pánico"`, `"Emergencia"`, or `"Grabando"` on the victim's phone. Audio upload is strictly **`sendonly`** (no speaker playback).
+2. **Functional disguise (`ChromaTap`):** Always launch into the playable color game. Hidden Vault opens only via `1.2s` hold on `ChromaTap` or idle sequence `1 → 3 → 4 → 2`, and immediately hides on `AppState` blur/background (`FLAG_SECURE` enabled inside Vault).
+3. **Coercion / Duress sequence (`4 → 2 → 3 → 1`):** Opens a convincing fake/paused Vault (or simulates alert cancellation) while the backend **keeps the emergency active** with `coercion_detected: true`.
+4. **Edge-First privacy:** No audio ever leaves the device before a confirmed emergency trigger. Only post-trigger ambient support chunks (2–3 s rolling blocks) are transmitted.
+5. **No secrets in Git:** Never commit API keys (Telegram bot token, Twilio, JWT secrets, MQTT credentials). Always use `.env` (gitignored) + `.env.example`.
 
-## 2. Reglas Críticas de Seguridad y Discreción (NO NEGOCIABLES)
+## Git & Coding Conventions
 
-Cualquier cambio en `mobile_app/` o `backend/` **debe** respetar estas reglas:
+- **Branches:** Never commit directly to `main`. Use `docs/<topic>`, `feat/<module>-<desc>`, `fix/<module>-<desc>` and open small PRs via `gh pr create`.
+- **Shared contracts first:** Update [docs/tech/SDD.md](docs/tech/SDD.md) Section 6 before changing REST, WebSocket, or MQTT payloads.
+- **Pure DSP modules:** Keep accelerometer/energy detection math (`mobile_app/src/sensors/`) pure TypeScript with zero UI dependencies so it can be unit-tested with synthetic traces.
+- **Installed agent skills:** Follow `.agents/skills/react-native-design` for `mobile_app/` and `.agents/skills/vercel-react-best-practices` for `web_dashboard/`.
 
-1. **Cero rastro visual o auditivo en alerta activa (Modo Protegido):**
-   - Nunca encender pantalla, vibrar, reproducir audio ni mostrar notificaciones con palabras como `"SOS"`, `"Pánico"`, `"Emergencia"` o `"Grabando"` en el teléfono de la víctima.
-   - El streaming de audio desde el teléfono de la víctima es estrictamente **`sendonly`** (sin salida de audio al altavoz).
-2. **Camuflaje Funcional (Decoy UI):**
-   - La pantalla inicial debe ser siempre una calculadora 100% funcional.
-   - La bóveda oculta solo se abre con `PIN + =` y debe cerrarse automáticamente en `AppLifecycleState.inactive` / `paused`.
-   - Usar `FLAG_SECURE` en Android cuando la bóveda esté visible.
-3. **PIN de Coacción (Duress PIN):**
-   - Si se ingresa el PIN de coacción (en la calculadora o al intentar cancelar una alerta), la UI debe aparentar normalidad/cancelación, mientras el backend **mantiene activa la emergencia** y marca `coercion_detected: true`.
-4. **Privacidad Edge-First:**
-   - El audio del micrófono en reposo **solo existe en un ring-buffer circular en RAM (≤ 8 s)** y nunca se persiste en disco ni se transmite fuera de una emergencia confirmada.
-5. **Sin secretos en el repositorio:**
-   - Nunca commitear API keys (Twilio, Telegram, FCM, JWT secrets, credenciales MQTT). Usar siempre `.env` (ignorado por `.gitignore`) y `.env.example`.
+## Quick References
 
----
-
-## 3. Estructura del Repositorio
-
-```text
-.
-├── docs/SDD.md           # Software Design Document (fuente de verdad)
-├── mobile_app/           # App Flutter (Decoy UI + Vault + Sensores + Foreground Service)
-├── backend/              # FastAPI + WebSockets + Despacho de Alertas + MQTT
-└── web_dashboard/        # Panel Web Central Vecinal + Simulador IoT de Cuadra
-```
-
----
-
-## 4. Convenciones de Desarrollo y Git
-
-### Ramas y Commits
-- **No trabajar directamente sobre `main`.** Crear ramas descriptivas por funcionalidad o fix:
-  - `docs/<tema>` (documentación)
-  - `feat/<modulo>-<descripcion>` (ej. `feat/mobile-calculator-decoy`, `feat/backend-ws-audio`)
-  - `fix/<modulo>-<descripcion>`
-- **Mensajes de commit:** Conventional Commits en español o inglés consistente (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`).
-- **Pull Requests:** Abrir PRs pequeños y enfocados hacia `main` usando `gh pr create`, con descripción clara y cómo se probó el cambio.
-
-### Estándares por Módulo
-- **Contratos compartidos:** Cualquier cambio en payloads REST, eventos WebSocket o tópicos MQTT debe actualizarse primero en [docs/SDD.md](docs/SDD.md) (Sección 7) para no romper la integración entre `mobile_app`, `backend` y `web_dashboard`.
-- **Procesamiento de sensores (`mobile_app/lib/sensors/`):**
-  - Mantener la lógica matemática (filtro pasa-altas, detector de 3 golpes, máquina de estados de fusión) **pura en Dart** sin dependencias de UI ni hardware, para poder validarla con pruebas unitarias rápidas (`flutter test`) usando trazas sintéticas de acelerómetro/audio.
-- **Calibración de demo:** Exponer los umbrales clave (sensibilidad de golpes, umbral RMS y pesos de fusión) como parámetros configurables dentro de la bóveda oculta para ajustar rápido al ruido real del recinto.
-
----
-
-## 5. Flujo de Trabajo Recomendado para Agentes
-
-1. Revisar `git status` y sincronizar con `origin/main` antes de crear una rama.
-2. Consultar [docs/SDD.md](docs/SDD.md) antes de diseñar o modificar código.
-3. Hacer cambios atómicos y verificables; ejecutar pruebas unitarias o smoke tests del módulo modificado antes de hacer commit.
-4. Si se detecta una limitación de plataforma (p. ej. restricciones de background en Android/iOS o NAT en WebRTC), documentarla y mantener activo el fallback definido en el SDD.
+- Interactive UI prototype: [prototype/index.html](prototype/index.html)
+- React Native–ready design tokens: [prototype/design-tokens.json](prototype/design-tokens.json)

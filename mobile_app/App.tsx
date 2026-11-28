@@ -1,9 +1,12 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { PocketModeOverlay } from './src/components/PocketModeOverlay';
+import { useKinematicSensors } from './src/hooks/useKinematicSensors';
 import { useVaultSecurity } from './src/hooks/useVaultSecurity';
 import { ChromaTapScreen } from './src/screens/ChromaTapScreen';
 import { VaultScreen } from './src/screens/VaultScreen';
+import type { KinematicTriggerEvent } from './src/sensors/kinematicDsp';
 import { useAppSettings } from './src/state/useAppSettings';
 import type { SilentEvent, VaultMode } from './src/types/app';
 
@@ -19,6 +22,7 @@ export default function App() {
   } = useAppSettings();
 
   const [vaultMode, setVaultMode] = useState<VaultMode>('closed');
+  const [pocketModeActive, setPocketModeActive] = useState(false);
   const [stealthPulseCount, setStealthPulseCount] = useState(0);
   const [, setSilentEvents] = useState<readonly SilentEvent[]>([]);
 
@@ -50,6 +54,26 @@ export default function App() {
     []
   );
 
+  const handleKinematicTrigger = useCallback(
+    (event: KinematicTriggerEvent) => {
+      recordSilentEvent(
+        event.type,
+        false,
+        `On-device DSP ${event.type} (${JSON.stringify(event.metrics)})`
+      );
+    },
+    [recordSilentEvent]
+  );
+
+  useKinematicSensors({
+    masterOn: settings.masterOn,
+    sensitivity: settings.sensitivity,
+    enableTactile3Tap: settings.tactile3TapOn,
+    enableFall: settings.fallOn,
+    enableStruggle: settings.struggleOn,
+    onTrigger: handleKinematicTrigger,
+  });
+
   const handleOpenRealVault = useCallback(() => {
     setVaultMode('real');
   }, []);
@@ -71,14 +95,23 @@ export default function App() {
     );
   }, [recordSilentEvent, settings.contacts.length]);
 
+  const handleActivatePocketMode = useCallback(() => {
+    setVaultMode('closed');
+    setPocketModeActive(true);
+  }, []);
+
+  const handleExitPocketMode = useCallback(() => {
+    setPocketModeActive(false);
+  }, []);
+
   const statusBarStyle =
-    vaultMode !== 'closed' || settings.facade === 'neonDark'
+    pocketModeActive || vaultMode !== 'closed' || settings.facade === 'neonDark'
       ? 'light'
       : 'dark';
 
   return (
     <SafeAreaProvider>
-      <StatusBar style={statusBarStyle} />
+      <StatusBar style={statusBarStyle} hidden={pocketModeActive} />
       {vaultMode === 'closed' ? (
         <ChromaTapScreen
           facade={settings.facade}
@@ -101,8 +134,13 @@ export default function App() {
           onAddContact={addContact}
           onRemoveContact={removeContact}
           onTriggerManualTest={handleTriggerManualTest}
+          onActivatePocketMode={handleActivatePocketMode}
         />
       )}
+      <PocketModeOverlay
+        visible={pocketModeActive}
+        onExit={handleExitPocketMode}
+      />
     </SafeAreaProvider>
   );
 }

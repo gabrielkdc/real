@@ -38,6 +38,7 @@ interface VaultScreenProps {
   readonly onAddContact: (contact: Omit<EmergencyContact, 'id'>) => boolean;
   readonly onRemoveContact: (id: string) => void;
   readonly onTriggerManualTest: () => void;
+  readonly onActivatePocketMode: () => void;
 }
 
 export function VaultScreen({
@@ -50,6 +51,7 @@ export function VaultScreen({
   onAddContact,
   onRemoveContact,
   onTriggerManualTest,
+  onActivatePocketMode,
 }: VaultScreenProps) {
   const [keywordInput, setKeywordInput] = useState('');
   const [contactName, setContactName] = useState('');
@@ -269,7 +271,7 @@ export function VaultScreen({
             ) : null}
           </View>
 
-          {/* Master Switch */}
+          {/* Master Switch + Pocket Mode */}
           <View style={styles.card}>
             <View style={styles.rowFirst}>
               <View style={styles.rowInfo}>
@@ -284,6 +286,21 @@ export function VaultScreen({
                 trackColor={{ false: '#2B3648', true: V.success }}
                 thumbColor="#FFFFFF"
               />
+            </View>
+            <View style={styles.row}>
+              <View style={styles.rowInfo}>
+                <Text style={styles.rowTitle}>Modo Bolsillo (OLED)</Text>
+                <Text style={styles.rowDesc}>
+                  Pantalla negra al mínimo brillo para mantener sensores activos
+                  (doble toque para salir)
+                </Text>
+              </View>
+              <Pressable
+                onPress={onActivatePocketMode}
+                style={styles.secondaryBtn}
+              >
+                <Text style={styles.secondaryBtnText}>Activar</Text>
+              </Pressable>
             </View>
           </View>
 

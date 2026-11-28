@@ -163,6 +163,7 @@ Una vez confirmada la emergencia (y **nunca antes**):
 | `POST` | `/api/v1/users/register` | Crea o actualiza dispositivo (`PROTECTED` o `GUARDIAN`) y zona |
 | `GET/POST/DELETE` | `/api/v1/users/{user_id}/contacts` | CRUD de contactos de confianza (teléfono / Telegram chat_id / Guardián) |
 | `POST` | `/api/v1/emergencies/trigger` | Dispara emergencia silenciosa; detona Telegram, WebSocket y IoT en paralelo |
+| `GET` | `/api/v1/emergencies/active` | Lista emergencias `ACTIVE` y `ACKNOWLEDGED` (estado inicial del Panel Central tras recarga o reconexión) |
 | `POST` | `/api/v1/emergencies/{id}/audio-chunks` | Recibe bloque `.m4a`/`.wav` de 2–3 s (`seq`, `duration_ms`) y lo difunde por WS |
 | `GET` | `/api/v1/emergencies/{id}/audio-chunks/{seq}` | Sirve el bloque de audio (protegido por `ephemeral_token` o auth) |
 | `POST` | `/api/v1/emergencies/{id}/telemetry` | Actualiza GPS (`lat`, `lng`, `accuracy_m`) y `battery_pct` cada 5 s |
@@ -207,9 +208,32 @@ Una vez confirmada la emergencia (y **nunca antes**):
 
 > Valores válidos de `trigger_type`: `TACTILE_3_TAP`, `VOICE_KEYWORD`, `KINEMATIC_FALL`, `KINEMATIC_STRUGGLE`, `MULTIMODAL`, `COERCION_SEQUENCE`, `MANUAL_TEST`.
 
+#### `GET /api/v1/emergencies/active` (respuesta)
+```json
+[
+  {
+    "emergency_id": "emg_101",
+    "victim_alias": "María G.",
+    "trigger_type": "TACTILE_3_TAP",
+    "status": "ACTIVE",
+    "coercion_detected": false,
+    "confidence": 0.95,
+    "battery_pct": 78,
+    "location": { "lat": 28.6353, "lng": -106.0889 },
+    "ephemeral_token": "tok_abc123",
+    "iot_zone": "cuadra_chihuahua_01",
+    "created_at": "2026-11-28T22:10:00.000Z"
+  }
+]
+```
+
+> `POST /acknowledge` y `POST /resolve` responden con este mismo objeto actualizado. En `resolve` con `is_duress: true` la respuesta simula `RESOLVED`, pero el backend difunde `emergency.coercion` y la alerta sigue activa.
+
 #### Eventos WebSocket (`wss://<domain>/ws/monitor` y `wss://<domain>/ws/guardian/{user_id}`)
 ```json
-{ "event": "emergency.created", "data": { "emergency_id": "emg_101", "victim_alias": "María G.", "trigger_type": "TACTILE_3_TAP", "coercion_detected": false, "location": { "lat": 28.6353, "lng": -106.0889 }, "ephemeral_token": "tok_abc123", "iot_zone": "cuadra_chihuahua_01" } }
+{ "event": "emergency.created", "data": { "emergency_id": "emg_101", "victim_alias": "María G.", "trigger_type": "TACTILE_3_TAP", "status": "ACTIVE", "coercion_detected": false, "confidence": 0.95, "battery_pct": 78, "location": { "lat": 28.6353, "lng": -106.0889 }, "ephemeral_token": "tok_abc123", "iot_zone": "cuadra_chihuahua_01", "created_at": "2026-11-28T22:10:00.000Z" } }
+{ "event": "emergency.acknowledged", "data": { "emergency_id": "emg_101", "status": "ACKNOWLEDGED" } }
+{ "event": "emergency.resolved", "data": { "emergency_id": "emg_101", "status": "RESOLVED", "resolved_at": "2026-11-28T22:25:00.000Z" } }
 { "event": "emergency.audio_chunk", "data": { "emergency_id": "emg_101", "seq": 1, "url": "/api/v1/emergencies/emg_101/audio-chunks/1?token=tok_abc123", "duration_ms": 2500 } }
 { "event": "emergency.telemetry", "data": { "emergency_id": "emg_101", "lat": 28.6354, "lng": -106.0890, "battery_pct": 77 } }
 { "event": "emergency.coercion", "data": { "emergency_id": "emg_101", "coercion_detected": true, "message": "Intento de cancelación bajo coacción detectado" } }

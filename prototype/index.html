@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ChromaTap — Prototipo UX/UI</title>
+  <style>
+    :root {
+      --bg-stage: #11151d;
+      --panel-bg: #181e29;
+      --panel-border: #273142;
+      --panel-text: #e5ecf4;
+      --panel-muted: #8b98a9;
+
+      /* Active facade tokens (default: pastelLight) */
+      --g-bg: #f7f5f0;
+      --g-surface: #ffffff;
+      --g-muted: #efece6;
+      --g-text: #22252a;
+      --g-sub: #6b7280;
+      --g-border: #e5e2dc;
+      --g-dot-on: #34c759;
+      --g-dot-off: #cbd5e1;
+      --pad-0: #f4978e;
+      --pad-0-act: #ee6c5f;
+      --pad-0-glow: rgba(238, 108, 95, 0.45);
+      --pad-1: #84dcc6;
+      --pad-1-act: #48c9a9;
+      --pad-1-glow: rgba(72, 201, 169, 0.45);
+      --pad-2: #b8b8ff;
+      --pad-2-act: #8e8eff;
+      --pad-2-glow: rgba(142, 142, 255, 0.45);
+      --pad-3: #ffd68a;
+      --pad-3-act: #f7b731;
+      --pad-3-glow: rgba(247, 183, 49, 0.45);
+
+      /* Vault tokens */
+      --v-bg: #0b0f14;
+      --v-surface: #131922;
+      --v-elev: #1b2330;
+      --v-text: #f1f5f9;
+      --v-sub: #8b98a9;
+      --v-border: #243040;
+      --v-accent: #3b82f6;
+      --v-success: #22c55e;
+      --v-warn: #f59e0b;
+      --v-danger: #ef4444;
+    }
+
+    body[data-facade="neon"] {
+      --g-bg: #0a0e1a;
+      --g-surface: #121829;
+      --g-muted: #1a2238;
+      --g-text: #f8fafc;
+      --g-sub: #94a3b8;
+      --g-border: #24304d;
+      --g-dot-on: #22d3ee;
+      --g-dot-off: #475569;
+      --pad-0: #ff2e93;
+      --pad-0-act: #ff66b2;
+      --pad-0-glow: rgba(255, 46, 147, 0.65);
+      --pad-1: #00f5d4;
+      --pad-1-act: #66ffe8;
+      --pad-1-glow: rgba(0, 245, 212, 0.65);
+      --pad-2: #7b61ff;
+      --pad-2-act: #a794ff;
+      --pad-2-glow: rgba(123, 97, 255, 0.65);
+      --pad-3: #ffb703;
+      --pad-3-act: #ffd166;
+      --pad-3-glow: rgba(255, 183, 3, 0.65);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top left, #1c2434, #0d1118 65%);
+      color: var(--panel-text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+    }
+
+    .stage {
+      display: flex;
+      gap: 28px;
+      align-items: flex-start;
+      max-width: 1020px;
+      width: 100%;
+      justify-content: center;
+    }
+
+    /* Phone Frame */
+    .phone {
+      width: 375px;
+      height: 780px;
+      background: #000;
+      border-radius: 44px;
+      padding: 12px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .screen {
+      width: 100%;
+      height: 100%;
+      border-radius: 34px;
+      overflow: hidden;
+      position: relative;
+      background: var(--g-bg);
+      transition: background 0.25s ease;
+    }
+
+    .notch {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 108px;
+      height: 24px;
+      background: #000;
+      border-radius: 999px;
+      z-index: 30;
+    }
+
+    /* Views inside screen */
+    .view {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .view.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.98);
+    }
+
+    /* GAME FACADE */
+    .game-view {
+      background: var(--g-bg);
+      color: var(--g-text);
+      padding: 46px 22px 24px;
+      justify-content: space-between;
+    }
+
+    .game-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+      user-select: none;
+      cursor: pointer;
+      position: relative;
+      padding: 4px 2px;
+    }
+
+    .stealth-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--g-dot-on);
+      display: inline-block;
+      transition: background 0.25s ease, transform 0.2s ease;
+    }
+
+    .stealth-dot.paused { background: var(--g-dot-off); }
+    .stealth-dot.pulse { transform: scale(1.7); }
+
+    .hold-ring {
+      position: absolute;
+      bottom: -3px;
+      left: 0;
+      height: 3px;
+      width: 0%;
+      background: var(--g-dot-on);
+      border-radius: 999px;
+      transition: width 0.05s linear;
+    }
+
+    .theme-pill {
+      display: inline-flex;
+      background: var(--g-muted);
+      border: 1px solid var(--g-border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .theme-pill button {
+      border: none;
+      background: transparent;
+      color: var(--g-sub);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .theme-pill button.active {
+      background: var(--g-surface);
+      color: var(--g-text);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .stat-card {
+      background: var(--g-surface);
+      border: 1px solid var(--g-border);
+      border-radius: 18px;
+      padding: 12px 16px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--g-sub);
+    }
+
+    .stat-value {
+      font-size: 26px;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+
+    .game-status {
+      text-align: center;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--g-sub);
+      min-height: 20px;
+      margin: 12px 0 6px;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin: 6px 0 12px;
+    }
+
+    .pad {
+      aspect-ratio: 1 / 1;
+      border-radius: 26px;
+      border: none;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.15s ease;
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.12);
+    }
+
+    .pad[data-id="0"] { background: var(--pad-0); }
+    .pad[data-id="1"] { background: var(--pad-1); }
+    .pad[data-id="2"] { background: var(--pad-2); }
+    .pad[data-id="3"] { background: var(--pad-3); }
+
+    body[data-facade="neon"] .pad[data-id="0"] { box-shadow: 0 0 22px var(--pad-0-glow); }
+    body[data-facade="neon"] .pad[data-id="1"] { box-shadow: 0 0 22px var(--pad-1-glow); }
+    body[data-facade="neon"] .pad[data-id="2"] { box-shadow: 0 0 22px var(--pad-2-glow); }
+    body[data-facade="neon"] .pad[data-id="3"] { box-shadow: 0 0 22px var(--pad-3-glow); }
+
+    .pad.lit {
+      transform: scale(0.96);
+      filter: brightness(1.18);
+    }
+
+    .pad.lit[data-id="0"] { background: var(--pad-0-act); box-shadow: 0 0 32px var(--pad-0-glow); }
+    .pad.lit[data-id="1"] { background: var(--pad-1-act); box-shadow: 0 0 32px var(--pad-1-glow); }
+    .pad.lit[data-id="2"] { background: var(--pad-2-act); box-shadow: 0 0 32px var(--pad-2-glow); }
+    .pad.lit[data-id="3"] { background: var(--pad-3-act); box-shadow: 0 0 32px var(--pad-3-glow); }
+
+    .play-btn {
+      width: 100%;
+      padding: 16px;
+      border-radius: 18px;
+      border: none;
+      background: var(--g-text);
+      color: var(--g-bg);
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+
+    .play-btn:active { transform: scale(0.98); }
+
+    .game-footer {
+      text-align: center;
+      font-size: 11px;
+      color: var(--g-sub);
+      margin-top: 10px;
+    }
+
+    /* VAULT VIEW */
+    .vault-view {
+      background: var(--v-bg);
+      color: var(--v-text);
+      padding-top: 42px;
+    }
+
+    .vault-top {
+      padding: 8px 18px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--v-border);
+      background: var(--v-bg);
+    }
+
+    .vault-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .shield-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(59, 130, 246, 0.16);
+      color: #60a5fa;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .vault-title { font-size: 16px; font-weight: 700; }
+    .vault-sub { font-size: 11px; color: var(--v-sub); }
+
+    .exit-btn {
+      background: var(--v-elev);
+      color: var(--v-text);
+      border: 1px solid var(--v-border);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .vault-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 18px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .vault-scroll::-webkit-scrollbar { width: 4px; }
+    .vault-scroll::-webkit-scrollbar-thumb { background: #2a3649; border-radius: 99px; }
+
+    .card {
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+      border-radius: 16px;
+      padding: 14px;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #cbd5e1;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      gap: 12px;
+    }
+
+    .row:first-of-type { border-top: none; padding-top: 2px; }
+    .row-title { font-size: 14px; font-weight: 600; }
+    .row-desc { font-size: 11px; color: var(--v-sub); margin-top: 2px; }
+
+    /* Switch */
+    .switch {
+      width: 44px;
+      height: 24px;
+      background: #2b3648;
+      border-radius: 999px;
+      position: relative;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.2s ease;
+    }
+
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 18px;
+      height: 18px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.2s ease;
+    }
+
+    .switch.on { background: var(--v-success); }
+    .switch.on::after { transform: translateX(20px); }
+
+    /* Chips */
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0 10px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      color: #93c5fd;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .chip button {
+      border: none;
+      background: none;
+      color: #93c5fd;
+      cursor: pointer;
+      font-weight: 700;
+      padding: 0;
+      font-size: 13px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .v-input {
+      flex: 1;
+      background: var(--v-bg);
+      border: 1px solid var(--v-border);
+      color: var(--v-text);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .v-input:focus { border-color: var(--v-accent); }
+
+    .v-btn {
+      background: var(--v-accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 13px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .v-btn.secondary {
+      background: var(--v-elev);
+      border: 1px solid var(--v-border);
+      color: var(--v-text);
+    }
+
+    .v-btn.danger {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--v-bg);
+      border: 1px solid var(--v-border);
+      border-radius: 10px;
+      padding: 3px;
+      margin-top: 8px;
+      gap: 4px;
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      color: var(--v-sub);
+      padding: 7px 0;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .segmented button.active {
+      background: var(--v-elev);
+      color: var(--v-text);
+    }
+
+    .contact-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--v-bg);
+      border: 1px solid var(--v-border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+
+    .contact-name { font-size: 13px; font-weight: 700; }
+    .contact-phone { font-size: 11px; color: var(--v-sub); }
+
+    .preview-box {
+      background: var(--v-bg);
+      border: 1px dashed var(--v-border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 11px;
+      color: #cbd5e1;
+      line-height: 1.45;
+      margin-top: 8px;
+    }
+
+    /* SIDE DEMO PANEL (outside phone) */
+    .demo-panel {
+      flex: 1;
+      max-width: 440px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 22px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .demo-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: #60a5fa;
+      background: rgba(59, 130, 246, 0.14);
+      padding: 4px 10px;
+      border-radius: 999px;
+      width: fit-content;
+    }
+
+    .demo-panel h1 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.25;
+    }
+
+    .demo-panel p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--panel-muted);
+      line-height: 1.5;
+    }
+
+    .demo-section {
+      background: rgba(0, 0, 0, 0.22);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .demo-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #cbd5e1;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .demo-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .demo-btn {
+      background: #232c3d;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.15s ease;
+    }
+
+    .demo-btn:hover { background: #2c384e; }
+    .demo-btn.alert { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.14); color: #fecaca; }
+
+    .log-box {
+      background: #0b0f14;
+      border: 1px solid #243040;
+      border-radius: 12px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: #93c5fd;
+      min-height: 128px;
+      max-height: 180px;
+      overflow-y: auto;
+      line-height: 1.55;
+    }
+
+    .log-entry { margin-bottom: 6px; }
+    .log-entry.ok { color: #86efac; }
+    .log-entry.warn { color: #fcd34d; }
+
+    .toast {
+      position: absolute;
+      bottom: 18px;
+      left: 18px;
+      right: 18px;
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 40;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 860px) {
+      body { padding: 12px; align-items: flex-start; }
+      .stage { flex-direction: column; align-items: center; }
+      .demo-panel { max-width: 375px; width: 100%; }
+    }
+  </style>
+</head>
+<body data-facade="pastel">
+  <div class="stage">
+    <!-- MOBILE PROTOTYPE -->
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="screen">
+
+        <!-- VIEW 1: GAME FACADE -->
+        <section id="gameView" class="view game-view">
+          <div>
+            <div class="game-header">
+              <div id="brandTrigger" class="brand" title="Mantén presionado 1.2s para abrir la bóveda">
+                ChromaTap<span id="stealthDot" class="stealth-dot"></span>
+                <span id="holdRing" class="hold-ring"></span>
+              </div>
+              <div class="theme-pill" role="tablist" aria-label="Tema del juego">
+                <button id="btnPastel" class="active" type="button">Pastel</button>
+                <button id="btnNeon" type="button">Neón</button>
+              </div>
+            </div>
+
+            <div class="stats-row">
+              <div class="stat-card">
+                <div class="stat-label">Nivel</div>
+                <div id="scoreVal" class="stat-value">0</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Mejor</div>
+                <div id="bestVal" class="stat-value">0</div>
+              </div>
+            </div>
+
+            <div id="gameStatus" class="game-status">Toca "Jugar" y repite la secuencia</div>
+
+            <div class="board">
+              <button class="pad" data-id="0" aria-label="Color 1"></button>
+              <button class="pad" data-id="1" aria-label="Color 2"></button>
+              <button class="pad" data-id="2" aria-label="Color 3"></button>
+              <button class="pad" data-id="3" aria-label="Color 4"></button>
+            </div>
+          </div>
+
+          <div>
+            <button id="playBtn" class="play-btn" type="button">Jugar</button>
+            <div class="game-footer">Modo casual · Entrena tu memoria visual</div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: HIDDEN VAULT -->
+        <section id="vaultView" class="view vault-view hidden">
+          <div class="vault-top">
+            <div class="vault-title-wrap">
+              <div class="shield-badge">S</div>
+              <div>
+                <div class="vault-title">Bóveda Silenciosa</div>
+                <div id="vaultStateText" class="vault-sub">Monitoreo activo en segundo plano</div>
+              </div>
+            </div>
+            <button id="exitVaultBtn" class="exit-btn" type="button">Volver al juego</button>
+          </div>
+
+          <div class="vault-scroll">
+            <!-- Master switch -->
+            <div class="card">
+              <div class="row">
+                <div>
+                  <div class="row-title">Protección silenciosa</div>
+                  <div class="row-desc">El punto del título confirma si está activa</div>
+                </div>
+                <div id="swMaster" class="switch on" role="switch" aria-checked="true"></div>
+              </div>
+            </div>
+
+            <!-- Voice trigger -->
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Activación por voz</div>
+                <div id="swVoice" class="switch on" role="switch" aria-checked="true"></div>
+              </div>
+              <div class="row-desc">Palabras clave que disparan la alerta sin mostrar nada en pantalla:</div>
+              <div id="keywordChips" class="chips"></div>
+              <div class="input-row">
+                <input id="keywordInput" class="v-input" type="text" placeholder="Agregar palabra (ej. manzana)" />
+                <button id="addKeywordBtn" class="v-btn" type="button">Agregar</button>
+              </div>
+            </div>
+
+            <!-- Sensors -->
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Sensores de movimiento</div>
+              </div>
+              <div class="row">
+                <div>
+                  <div class="row-title">Detección de forcejeo</div>
+                  <div class="row-desc">Acelerómetro analiza sacudidas bruscas</div>
+                </div>
+                <div id="swStruggle" class="switch on" role="switch" aria-checked="true"></div>
+              </div>
+              <div class="row">
+                <div>
+                  <div class="row-title">Detección de caída / impacto</div>
+                  <div class="row-desc">Detecta golpe fuerte seguido de inmovilidad</div>
+                </div>
+                <div id="swFall" class="switch on" role="switch" aria-checked="true"></div>
+              </div>
+              <div style="margin-top: 8px;">
+                <div class="row-desc">Sensibilidad (evita falsas alarmas):</div>
+                <div id="sensGroup" class="segmented">
+                  <button type="button" data-sens="Baja">Baja</button>
+                  <button type="button" data-sens="Media" class="active">Media</button>
+                  <button type="button" data-sens="Alta">Alta</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Payload -->
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Contenido de la alerta</div>
+              </div>
+              <div class="row">
+                <div>
+                  <div class="row-title">Ubicación GPS</div>
+                  <div class="row-desc">Enlace directo al mapa con coordenadas</div>
+                </div>
+                <div id="swGps" class="switch on" role="switch" aria-checked="true"></div>
+              </div>
+              <div class="row">
+                <div>
+                  <div class="row-title">Clip de audio ambiente</div>
+                  <div class="row-desc">Graba 20 segundos automáticamente</div>
+                </div>
+                <div id="swAudio" class="switch on" role="switch" aria-checked="true"></div>
+              </div>
+              <div class="row">
+                <div>
+                  <div class="row-title">Mensaje de texto</div>
+                  <div class="row-desc">Envío rápido vía SMS / WhatsApp</div>
+                </div>
+                <div id="swText" class="switch on" role="switch" aria-checked="true"></div>
+              </div>
+              <div id="payloadPreview" class="preview-box"></div>
+            </div>
+
+            <!-- Contacts -->
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Contactos de emergencia</div>
+              </div>
+              <div id="contactsList"></div>
+              <div class="input-row" style="margin-top: 8px;">
+                <input id="contactName" class="v-input" type="text" placeholder="Nombre" />
+                <input id="contactPhone" class="v-input" type="tel" placeholder="Teléfono" />
+              </div>
+              <div style="display: flex; gap: 8px; margin-top: 8px;">
+                <button id="addContactBtn" class="v-btn" style="flex:1;" type="button">Añadir contacto</button>
+                <button id="testAlertBtn" class="v-btn danger" type="button">Probar alerta</button>
+              </div>
+            </div>
+
+            <!-- Stealth access info -->
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Acceso oculto</div>
+              </div>
+              <div class="row-desc">
+                1. Mantén presionado <strong>ChromaTap</strong> por 1.2s.<br />
+                2. O toca la secuencia secreta de colores en reposo: <strong>1 → 3 → 4 → 2</strong>.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div id="toast" class="toast"></div>
+      </div>
+    </div>
+
+    <!-- OUTSIDE DEMO / TEAM PRESENTATION PANEL -->
+    <aside class="demo-panel">
+      <span class="demo-badge">Panel de prueba · Fuera de la app</span>
+      <h1>Prototipo UX/UI — Emergencia Silenciosa</h1>
+      <p>
+        Usa este panel para mostrarle al equipo cómo funciona el camuflaje: la fachada parece un juego normal (Pastel o Neón) y, cuando se dispara una emergencia, <strong>la pantalla del juego no delata al usuario</strong>.
+      </p>
+
+      <div class="demo-section">
+        <div class="demo-section-title">1. Probar acceso secreto</div>
+        <div class="demo-actions">
+          <button id="demoOpenVault" class="demo-btn" type="button">Abrir Bóveda ahora</button>
+          <button id="demoBackGame" class="demo-btn" type="button">Volver al juego</button>
+        </div>
+        <p style="font-size: 11px;">También funciona dentro del teléfono manteniendo presionado <strong>ChromaTap</strong> 1.2s o tocando <strong>1-3-4-2</strong> antes de pulsar Jugar.</p>
+      </div>
+
+      <div class="demo-section">
+        <div class="demo-section-title">2. Simular sensores en vivo</div>
+        <div class="demo-actions">
+          <button id="simVoice" class="demo-btn alert" type="button">Simular voz: "Auxilio"</button>
+          <button id="simStruggle" class="demo-btn alert" type="button">Simular forcejeo</button>
+          <button id="simFall" class="demo-btn alert" type="button">Simular caída fuerte</button>
+          <button id="clearLog" class="demo-btn" type="button">Limpiar registro</button>
+        </div>
+      </div>
+
+      <div class="demo-section">
+        <div class="demo-section-title">Registro silencioso (lo que ocurre detrás)</div>
+        <div id="demoLog" class="log-box">
+          <div class="log-entry">[LISTO] Fachada activa. Monitoreo en segundo plano armado.</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const state = {
+      facade: 'pastel',
+      masterOn: true,
+      voiceOn: true,
+      struggleOn: true,
+      fallOn: true,
+      sensitivity: 'Media',
+      sendGps: true,
+      sendAudio: true,
+      sendText: true,
+      keywords: ['Auxilio', 'Socorro', 'Ayuda'],
+      contacts: [
+        { name: 'Mamá', phone: '+52 614 123 4567' },
+        { name: 'Carlos (Hermano)', phone: '+52 614 987 6543' }
+      ],
+      // Game state
+      playing: false,
+      acceptingInput: false,
+      sequence: [],
+      playerStep: 0,
+      best: 0,
+      secretBuffer: []
+    };
+
+    const SECRET_SEQ = [0, 2, 3, 1]; // 1-3-4-2
+
+    const $ = (id) => document.getElementById(id);
+    const pads = [...document.querySelectorAll('.pad')];
+
+    // Simple tone feedback via Web Audio
+    let audioCtx = null;
+    const freqs = [329.63, 440.0, 554.37, 659.25];
+    function playTone(idx) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = state.facade === 'neon' ? 'triangle' : 'sine';
+        osc.frequency.value = freqs[idx];
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.22);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.22);
+      } catch (_) {}
+    }
+
+    function addLog(msg, type = '') {
+      const box = $('demoLog');
+      const div = document.createElement('div');
+      div.className = `log-entry ${type}`;
+      const t = new Date().toLocaleTimeString('es-MX', { hour12: false });
+      div.textContent = `[${t}] ${msg}`;
+      box.prepend(div);
+    }
+
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    // Theme switching
+    function setFacade(mode) {
+      state.facade = mode;
+      document.body.setAttribute('data-facade', mode);
+      $('btnPastel').classList.toggle('active', mode === 'pastel');
+      $('btnNeon').classList.toggle('active', mode === 'neon');
+      addLog(`Fachada cambiada a modo ${mode === 'pastel' ? 'Claro/Pastel' : 'Oscuro/Neón'}.`);
+    }
+    $('btnPastel').onclick = () => setFacade('pastel');
+    $('btnNeon').onclick = () => setFacade('neon');
+
+    // View switching
+    function openVault() {
+      $('gameView').classList.add('hidden');
+      $('vaultView').classList.remove('hidden');
+      addLog('Bóveda abierta mediante acceso oculto.', 'warn');
+    }
+    function closeVault() {
+      $('vaultView').classList.add('hidden');
+      $('gameView').classList.remove('hidden');
+      addLog('Regreso inmediato a fachada del juego.');
+    }
+    $('exitVaultBtn').onclick = closeVault;
+    $('demoOpenVault').onclick = openVault;
+    $('demoBackGame').onclick = closeVault;
+
+    // Long press on brand to open vault
+    let holdTimer = null;
+    let holdStart = 0;
+    const HOLD_MS = 1200;
+
+    function startHold(e) {
+      e.preventDefault();
+      holdStart = Date.now();
+      holdTimer = setInterval(() => {
+        const pct = Math.min(100, ((Date.now() - holdStart) / HOLD_MS) * 100);
+        $('holdRing').style.width = pct + '%';
+        if (pct >= 100) {
+          cancelHold();
+          openVault();
+        }
+      }, 30);
+    }
+    function cancelHold() {
+      clearInterval(holdTimer);
+      holdTimer = null;
+      $('holdRing').style.width = '0%';
+    }
+    const brand = $('brandTrigger');
+    brand.addEventListener('mousedown', startHold);
+    brand.addEventListener('touchstart', startHold, { passive: false });
+    ['mouseup', 'mouseleave', 'touchend', 'touchcancel'].forEach((ev) =>
+      brand.addEventListener(ev, cancelHold)
+    );
+
+    // Game logic
+    function flashPad(idx, ms = 320) {
+      const p = pads[idx];
+      p.classList.add('lit');
+      playTone(idx);
+      setTimeout(() => p.classList.remove('lit'), ms);
+    }
+
+    function nextRound() {
+      state.acceptingInput = false;
+      state.playerStep = 0;
+      state.sequence.push(Math.floor(Math.random() * 4));
+      $('scoreVal').textContent = state.sequence.length - 1;
+      $('gameStatus').textContent = 'Observa la secuencia...';
+
+      state.sequence.forEach((padIdx, i) => {
+        setTimeout(() => {
+          flashPad(padIdx, 300);
+          if (i === state.sequence.length - 1) {
+            setTimeout(() => {
+              state.acceptingInput = true;
+              $('gameStatus').textContent = 'Tu turno';
+            }, 340);
+          }
+        }, 520 * (i + 1));
+      });
+    }
+
+    $('playBtn').onclick = () => {
+      state.playing = true;
+      state.sequence = [];
+      state.secretBuffer = [];
+      $('playBtn').textContent = 'Reiniciar';
+      nextRound();
+    };
+
+    pads.forEach((pad) => {
+      pad.onclick = () => {
+        const idx = Number(pad.dataset.id);
+        flashPad(idx, 200);
+
+        // Secret sequence check when idle
+        if (!state.playing) {
+          state.secretBuffer.push(idx);
+          if (state.secretBuffer.length > SECRET_SEQ.length) state.secretBuffer.shift();
+          if (state.secretBuffer.join(',') === SECRET_SEQ.join(',')) {
+            state.secretBuffer = [];
+            openVault();
+          }
+          return;
+        }
+
+        if (!state.acceptingInput) return;
+
+        if (idx === state.sequence[state.playerStep]) {
+          state.playerStep++;
+          if (state.playerStep === state.sequence.length) {
+            const score = state.sequence.length;
+            $('scoreVal').textContent = score;
+            if (score > state.best) {
+              state.best = score;
+              $('bestVal').textContent = score;
+            }
+            $('gameStatus').textContent = '¡Bien! Siguiente nivel...';
+            setTimeout(nextRound, 650);
+          }
+        } else {
+          state.playing = false;
+          state.acceptingInput = false;
+          $('gameStatus').textContent = 'Secuencia incorrecta · Intenta de nuevo';
+          $('playBtn').textContent = 'Jugar';
+        }
+      };
+    });
+
+    // Vault switches
+    function bindSwitch(id, key, onChange) {
+      const el = $(id);
+      el.onclick = () => {
+        state[key] = !state[key];
+        el.classList.toggle('on', state[key]);
+        el.setAttribute('aria-checked', String(state[key]));
+        if (onChange) onChange(state[key]);
+        renderPreview();
+      };
+    }
+
+    bindSwitch('swMaster', 'masterOn', (v) => {
+      $('stealthDot').classList.toggle('paused', !v);
+      $('vaultStateText').textContent = v
+        ? 'Monitoreo activo en segundo plano'
+        : 'Monitoreo en pausa';
+      addLog(`Protección silenciosa ${v ? 'ACTIVADA' : 'PAUSADA'}.`);
+    });
+    bindSwitch('swVoice', 'voiceOn');
+    bindSwitch('swStruggle', 'struggleOn');
+    bindSwitch('swFall', 'fallOn');
+    bindSwitch('swGps', 'sendGps');
+    bindSwitch('swAudio', 'sendAudio');
+    bindSwitch('swText', 'sendText');
+
+    // Sensitivity segmented
+    document.querySelectorAll('#sensGroup button').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('#sensGroup button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.sensitivity = btn.dataset.sens;
+        addLog(`Sensibilidad ajustada a: ${state.sensitivity}.`);
+      };
+    });
+
+    // Keywords
+    function renderKeywords() {
+      const wrap = $('keywordChips');
+      wrap.innerHTML = '';
+      state.keywords.forEach((word, i) => {
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.innerHTML = `${word} <button type="button" aria-label="Quitar">&times;</button>`;
+        chip.querySelector('button').onclick = () => {
+          state.keywords.splice(i, 1);
+          renderKeywords();
+        };
+        wrap.appendChild(chip);
+      });
+    }
+
+    $('addKeywordBtn').onclick = () => {
+      const val = $('keywordInput').value.trim();
+      if (!val) return;
+      state.keywords.push(val);
+      $('keywordInput').value = '';
+      renderKeywords();
+      addLog(`Palabra clave añadida: "${val}".`);
+    };
+
+    // Contacts
+    function renderContacts() {
+      const list = $('contactsList');
+      list.innerHTML = '';
+      state.contacts.forEach((c, i) => {
+        const item = document.createElement('div');
+        item.className = 'contact-item';
+        item.innerHTML = `
+          <div>
+            <div class="contact-name">${c.name}</div>
+            <div class="contact-phone">${c.phone}</div>
+          </div>
+          <button class="v-btn secondary" type="button">Quitar</button>
+        `;
+        item.querySelector('button').onclick = () => {
+          state.contacts.splice(i, 1);
+          renderContacts();
+          renderPreview();
+        };
+        list.appendChild(item);
+      });
+    }
+
+    $('addContactBtn').onclick = () => {
+      const name = $('contactName').value.trim();
+      const phone = $('contactPhone').value.trim();
+      if (!name || !phone) {
+        showToast('Ingresa nombre y teléfono');
+        return;
+      }
+      state.contacts.push({ name, phone });
+      $('contactName').value = '';
+      $('contactPhone').value = '';
+      renderContacts();
+      renderPreview();
+      addLog(`Contacto agregado: ${name} (${phone}).`);
+    };
+
+    function renderPreview() {
+      const parts = [];
+      if (state.sendText) parts.push('Texto: "Necesito ayuda urgente."');
+      if (state.sendGps) parts.push('GPS: 28.6353° N, 106.0889° W (Chihuahua)');
+      if (state.sendAudio) parts.push('Audio adjunto: clip_20s.m4a');
+      $('payloadPreview').innerHTML =
+        `<strong>Vista previa (${state.contacts.length} contactos):</strong><br/>` +
+        (parts.length ? parts.join('<br/>') : 'Selecciona al menos un dato para enviar.');
+    }
+
+    // Silent trigger simulation
+    function triggerSilentEmergency(reason, enabled) {
+      if (!state.masterOn) {
+        addLog(`Evento ignorado (${reason}): protección en pausa.`, 'warn');
+        return;
+      }
+      if (!enabled) {
+        addLog(`Evento ignorado (${reason}): sensor desactivado en Bóveda.`, 'warn');
+        return;
+      }
+
+      // Ultra-subtle confirmation pulse on the stealth dot only
+      const dot = $('stealthDot');
+      dot.classList.add('pulse');
+      setTimeout(() => dot.classList.remove('pulse'), 350);
+
+      const items = [];
+      if (state.sendText) items.push('Mensaje');
+      if (state.sendGps) items.push('GPS (28.6353, -106.0889)');
+      if (state.sendAudio) items.push('Audio 20s');
+
+      addLog(`DETECCIÓN SILENCIOSA: ${reason} (Sensibilidad: ${state.sensitivity}).`, 'warn');
+      addLog(
+        `Alerta enviada en silencio a ${state.contacts.map((c) => c.name).join(', ') || '0 contactos'} -> [${items.join(' + ')}]. Pantalla del juego intacta.`,
+        'ok'
+      );
+    }
+
+    $('simVoice').onclick = () =>
+      triggerSilentEmergency(`Palabra clave "${state.keywords[0] || 'Auxilio'}"`, state.voiceOn);
+    $('simStruggle').onclick = () =>
+      triggerSilentEmergency('Acelerómetro: forcejeo detectado', state.struggleOn);
+    $('simFall').onclick = () =>
+      triggerSilentEmergency('Acelerómetro: caída / impacto', state.fallOn);
+    $('testAlertBtn').onclick = () => {
+      triggerSilentEmergency('Prueba manual desde Bóveda', true);
+      showToast('Alerta de prueba simulada (ver registro)');
+    };
+    $('clearLog').onclick = () => {
+      $('demoLog').innerHTML = '<div class="log-entry">[LISTO] Registro limpio.</div>';
+    };
+
+    // Init
+    renderKeywords();
+    renderContacts();
+    renderPreview();
+  </script>
+</body>
+</html>

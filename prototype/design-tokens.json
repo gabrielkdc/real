@@ -1,0 +1,75 @@
+{
+  "meta": {
+    "name": "ChromaTap Stealth Safety Design System",
+    "version": "1.0.0",
+    "target": "React Native",
+    "notes": "Two user-selectable game facades (pastelLight, neonDark) plus a dedicated high-contrast vault theme (vaultDark)."
+  },
+  "themes": {
+    "pastelLight": {
+      "background": "#F7F5F0",
+      "surface": "#FFFFFF",
+      "surfaceMuted": "#EFECE6",
+      "textPrimary": "#22252A",
+      "textSecondary": "#6B7280",
+      "border": "#E5E2DC",
+      "stealthDotActive": "#34C759",
+      "stealthDotPaused": "#CBD5E1",
+      "pads": {
+        "coral": { "base": "#F4978E", "active": "#EE6C5F", "glow": "rgba(238, 108, 95, 0.35)" },
+        "mint": { "base": "#84DCC6", "active": "#48C9A9", "glow": "rgba(72, 201, 169, 0.35)" },
+        "lavender": { "base": "#B8B8FF", "active": "#8E8EFF", "glow": "rgba(142, 142, 255, 0.35)" },
+        "amber": { "base": "#FFD68A", "active": "#F7B731", "glow": "rgba(247, 183, 49, 0.35)" }
+      }
+    },
+    "neonDark": {
+      "background": "#0A0E1A",
+      "surface": "#121829",
+      "surfaceMuted": "#1A2238",
+      "textPrimary": "#F8FAFC",
+      "textSecondary": "#94A3B8",
+      "border": "#24304D",
+      "stealthDotActive": "#22D3EE",
+      "stealthDotPaused": "#475569",
+      "pads": {
+        "coral": { "base": "#FF2E93", "active": "#FF66B2", "glow": "rgba(255, 46, 147, 0.55)" },
+        "mint": { "base": "#00F5D4", "active": "#66FFE8", "glow": "rgba(0, 245, 212, 0.55)" },
+        "lavender": { "base": "#7B61FF", "active": "#A794FF", "glow": "rgba(123, 97, 255, 0.55)" },
+        "amber": { "base": "#FFB703", "active": "#FFD166", "glow": "rgba(255, 183, 3, 0.55)" }
+      }
+    },
+    "vaultDark": {
+      "background": "#0B0F14",
+      "surface": "#131922",
+      "surfaceElevated": "#1B2330",
+      "textPrimary": "#F1F5F9",
+      "textSecondary": "#8B98A9",
+      "border": "#243040",
+      "accent": "#3B82F6",
+      "success": "#22C55E",
+      "warning": "#F59E0B",
+      "danger": "#EF4444"
+    }
+  },
+  "spacing": {
+    "xs": 4,
+    "sm": 8,
+    "md": 16,
+    "lg": 24,
+    "xl": 32
+  },
+  "radius": {
+    "sm": 10,
+    "md": 16,
+    "lg": 24,
+    "pill": 999
+  },
+  "typography": {
+    "fontFamilyGame": "System",
+    "fontFamilyVault": "System",
+    "title": { "fontSize": 24, "fontWeight": "700" },
+    "heading": { "fontSize": 17, "fontWeight": "600" },
+    "body": { "fontSize": 14, "fontWeight": "400" },
+    "caption": { "fontSize": 12, "fontWeight": "500" }
+  }
+}

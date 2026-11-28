@@ -8,11 +8,14 @@ export type SensitivityLevel = 'Baja' | 'Media' | 'Alta';
 
 export type VaultMode = 'closed' | 'real' | 'coercion';
 
-export interface EmergencyContact {
+export type ContactKind = 'TELEGRAM' | 'GUARDIAN' | 'PHONE';
+
+export interface BackendContact {
   readonly id: string;
   readonly name: string;
-  readonly phone: string;
-  readonly telegramChatId?: string;
+  readonly kind: ContactKind;
+  readonly phone?: string | null;
+  readonly created_at?: string;
 }
 
 export type SilentTriggerType =
@@ -34,7 +37,7 @@ export interface SilentEvent {
 
 export interface AppSettings {
   readonly backendUrl: string;
-  readonly userId: string;
+  readonly alias: string;
   readonly facade: GameFacadeThemeName;
   readonly role: DeviceRole;
   readonly guardianAlertMode: GuardianAlertMode;
@@ -49,13 +52,14 @@ export interface AppSettings {
   readonly sendText: boolean;
   readonly audioWindowSeconds: number;
   readonly keywords: readonly string[];
-  readonly contacts: readonly EmergencyContact[];
   readonly bestScore: number;
 }
 
+export const DEFAULT_BACKEND_URL = 'https://165-22-152-237.nip.io';
+
 export const DEFAULT_APP_SETTINGS: AppSettings = {
-  backendUrl: 'https://aegis.example.com',
-  userId: 'usr_demo_01',
+  backendUrl: DEFAULT_BACKEND_URL,
+  alias: '',
   facade: 'pastelLight',
   role: 'protected',
   guardianAlertMode: 'discreet',
@@ -70,9 +74,5 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   sendText: true,
   audioWindowSeconds: 30,
   keywords: ['Auxilio', 'Socorro', 'Ayuda'],
-  contacts: [
-    { id: 'c-1', name: 'Mamá', phone: '+52 614 123 4567' },
-    { id: 'c-2', name: 'Carlos (Hermano)', phone: '+52 614 987 6543' },
-  ],
   bestScore: 0,
 };

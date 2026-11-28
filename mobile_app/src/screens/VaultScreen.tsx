@@ -4,6 +4,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -11,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import type { RegistrationState } from '../hooks/useDeviceIdentity';
 import type {
   GuardianActiveAlert,
   GuardianWsState,
@@ -20,8 +22,8 @@ import { checkBackendHealth } from '../services/api';
 import { radius, spacing, themes } from '../theme/tokens';
 import type {
   AppSettings,
+  BackendContact,
   DeviceRole,
-  EmergencyContact,
   GuardianAlertMode,
   SensitivityLevel,
 } from '../types/app';
@@ -36,6 +38,10 @@ const SENSITIVITY_LEVELS: readonly SensitivityLevel[] = [
 interface VaultScreenProps {
   readonly mode: 'real' | 'coercion';
   readonly settings: AppSettings;
+  readonly userId: string | null;
+  readonly registrationState: RegistrationState;
+  readonly contacts: readonly BackendContact[];
+  readonly contactsLoading: boolean;
   readonly activeEmergencyId: string | null;
   readonly chunksUploaded: number;
   readonly guardianWsState: GuardianWsState;
@@ -43,10 +49,20 @@ interface VaultScreenProps {
   readonly onOpenGuardianViewer: () => void;
   readonly onClose: () => void;
   readonly onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  readonly onSaveProfile: (params: {
+    alias: string;
+    role: DeviceRole;
+  }) => Promise<boolean>;
+  readonly onRetryRegistration: () => Promise<unknown>;
+  readonly onRefreshContacts: () => Promise<void>;
+  readonly onAddPhoneContact: (contact: {
+    name: string;
+    phone: string;
+  }) => Promise<boolean>;
+  readonly onRemoveContact: (id: string) => Promise<void>;
+  readonly onCreateTelegramInvite: () => Promise<string | null>;
   readonly onAddKeyword: (word: string) => boolean;
   readonly onRemoveKeyword: (word: string) => void;
-  readonly onAddContact: (contact: Omit<EmergencyContact, 'id'>) => boolean;
-  readonly onRemoveContact: (id: string) => void;
   readonly onTriggerManualTest: () => void;
   readonly onResolveRealEmergency: () => void;
   readonly onActivatePocketMode: () => void;
@@ -55,6 +71,10 @@ interface VaultScreenProps {
 export function VaultScreen({
   mode,
   settings,
+  userId,
+  registrationState,
+  contacts,
+  contactsLoading,
   activeEmergencyId,
   chunksUploaded,
   guardianWsState,
@@ -62,10 +82,14 @@ export function VaultScreen({
   onOpenGuardianViewer,
   onClose,
   onUpdateSettings,
+  onSaveProfile,
+  onRetryRegistration,
+  onRefreshContacts,
+  onAddPhoneContact,
+  onRemoveContact,
+  onCreateTelegramInvite,
   onAddKeyword,
   onRemoveKeyword,
-  onAddContact,
-  onRemoveContact,
   onTriggerManualTest,
   onResolveRealEmergency,
   onActivatePocketMode,
@@ -73,7 +97,6 @@ export function VaultScreen({
   const [keywordInput, setKeywordInput] = useState('');
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
-  const [contactTelegram, setContactTelegram] = useState('');
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
   const [fakeMasterOn, setFakeMasterOn] = useState(false);
 
@@ -91,7 +114,7 @@ export function VaultScreen({
     setFeedbackBanner(message);
     setTimeout(() => {
       setFeedbackBanner((current) => (current === message ? null : current));
-    }, 2600);
+    }, 2800);
   };
 
   if (mode === 'coercion') {
@@ -158,21 +181,52 @@ export function VaultScreen({
     }
   };
 
-  const handleAddContactPress = () => {
-    if (
-      onAddContact({
-        name: contactName,
-        phone: contactPhone,
-        telegramChatId: contactTelegram,
-      })
-    ) {
+  const handleAddContactPress = async () => {
+    if (!contactName.trim() || !contactPhone.trim()) {
+      showBanner('Ingresa nombre y teléfono');
+      return;
+    }
+    const ok = await onAddPhoneContact({
+      name: contactName,
+      phone: contactPhone,
+    });
+    if (ok) {
       setContactName('');
       setContactPhone('');
-      setContactTelegram('');
-      showBanner('Contacto guardado');
+      showBanner('Contacto guardado en servidor');
     } else {
-      showBanner('Ingresa nombre y teléfono');
+      showBanner('No se pudo guardar el contacto');
     }
+  };
+
+  const handleInviteTelegramPress = async () => {
+    const deepLink = await onCreateTelegramInvite();
+    if (!deepLink) {
+      showBanner('No se pudo generar la invitación de Telegram');
+      return;
+    }
+    try {
+      await Share.share({
+        message: `Acepta esta invitación para recibir mis alertas en Telegram: ${deepLink}`,
+      });
+    } catch {
+      showBanner(`Enlace generado: ${deepLink}`);
+    }
+  };
+
+  const handleSaveAliasPress = async () => {
+    const ok = await onSaveProfile({
+      alias: settings.alias,
+      role: settings.role,
+    });
+    showBanner(
+      ok ? 'Perfil actualizado en servidor' : 'No se pudo actualizar el perfil'
+    );
+  };
+
+  const handleRoleChange = (nextRole: DeviceRole) => {
+    onUpdateSettings({ role: nextRole });
+    void onSaveProfile({ alias: settings.alias, role: nextRole });
   };
 
   const handleManualTestPress = () => {
@@ -240,7 +294,10 @@ export function VaultScreen({
                   onResolveRealEmergency();
                   showBanner('Emergencia finalizada correctamente');
                 }}
-                style={[styles.primaryBtn, { marginTop: spacing.sm, backgroundColor: V.success }]}
+                style={[
+                  styles.primaryBtn,
+                  { marginTop: spacing.sm, backgroundColor: V.success },
+                ]}
               >
                 <Text style={styles.primaryBtnText}>
                   Estoy a salvo · Finalizar alerta
@@ -263,7 +320,7 @@ export function VaultScreen({
                 return (
                   <Pressable
                     key={item.id}
-                    onPress={() => onUpdateSettings({ role: item.id })}
+                    onPress={() => handleRoleChange(item.id)}
                     style={[
                       styles.segmentedBtn,
                       active && styles.segmentedBtnActive,
@@ -564,7 +621,7 @@ export function VaultScreen({
 
             <View style={styles.previewBox}>
               <Text style={styles.previewHeader}>
-                Vista previa ({settings.contacts.length} contactos):
+                Vista previa ({contacts.length} contactos vinculados):
               </Text>
               {previewLines.length > 0 ? (
                 previewLines.map((line) => (
@@ -580,30 +637,52 @@ export function VaultScreen({
             </View>
           </View>
 
-          {/* Contacts */}
+          {/* Real Backend Contacts & Telegram Invite */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Contactos de emergencia</Text>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Contactos de emergencia</Text>
+              <Pressable
+                onPress={() => void onRefreshContacts()}
+                style={styles.secondaryBtn}
+              >
+                <Text style={styles.secondaryBtnText}>
+                  {contactsLoading ? 'Cargando...' : 'Actualizar'}
+                </Text>
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={() => void handleInviteTelegramPress()}
+              style={[styles.primaryBtn, { marginBottom: spacing.sm }]}
+            >
+              <Text style={styles.primaryBtnText}>Invitar por Telegram</Text>
+            </Pressable>
 
             <View style={styles.contactsList}>
-              {settings.contacts.map((contact) => (
-                <View key={contact.id} style={styles.contactItem}>
-                  <View style={styles.rowInfo}>
-                    <Text style={styles.contactName}>{contact.name}</Text>
-                    <Text style={styles.contactPhone}>
-                      {contact.phone}
-                      {contact.telegramChatId
-                        ? ` · TG ${contact.telegramChatId}`
-                        : ''}
-                    </Text>
+              {contacts.length === 0 ? (
+                <Text style={styles.rowDesc}>
+                  Sin contactos vinculados todavía. Invita por Telegram o añade
+                  un teléfono abajo.
+                </Text>
+              ) : (
+                contacts.map((contact) => (
+                  <View key={contact.id} style={styles.contactItem}>
+                    <View style={styles.rowInfo}>
+                      <Text style={styles.contactName}>{contact.name}</Text>
+                      <Text style={styles.contactPhone}>
+                        {contact.kind}
+                        {contact.phone ? ` · ${contact.phone}` : ''}
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() => void onRemoveContact(contact.id)}
+                      style={styles.secondaryBtn}
+                    >
+                      <Text style={styles.secondaryBtnText}>Quitar</Text>
+                    </Pressable>
                   </View>
-                  <Pressable
-                    onPress={() => onRemoveContact(contact.id)}
-                    style={styles.secondaryBtn}
-                  >
-                    <Text style={styles.secondaryBtnText}>Quitar</Text>
-                  </Pressable>
-                </View>
-              ))}
+                ))
+              )}
             </View>
 
             <View style={styles.inputRow}>
@@ -623,20 +702,13 @@ export function VaultScreen({
                 style={styles.input}
               />
             </View>
-            <TextInput
-              value={contactTelegram}
-              onChangeText={setContactTelegram}
-              placeholder="Telegram Chat ID (opcional)"
-              placeholderTextColor={V.textSecondary}
-              style={[styles.input, { marginTop: spacing.sm }]}
-            />
 
             <View style={styles.contactActions}>
               <Pressable
-                onPress={handleAddContactPress}
-                style={[styles.primaryBtn, styles.flex]}
+                onPress={() => void handleAddContactPress()}
+                style={[styles.secondaryBtn, styles.flex, { alignItems: 'center', paddingVertical: 10 }]}
               >
-                <Text style={styles.primaryBtnText}>Añadir contacto</Text>
+                <Text style={styles.secondaryBtnText}>Añadir teléfono</Text>
               </Pressable>
               <Pressable onPress={handleManualTestPress} style={styles.dangerBtn}>
                 <Text style={styles.dangerBtnText}>Probar alerta</Text>
@@ -644,30 +716,50 @@ export function VaultScreen({
             </View>
           </View>
 
-          {/* Backend VPS Config */}
+          {/* Device Identity & Server VPS */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Servidor Backend (VPS)</Text>
+            <Text style={styles.cardTitle}>Identidad y Servidor</Text>
             <Text style={[styles.rowDesc, { marginTop: spacing.xs }]}>
-              URL pública de DigitalOcean y usuario vinculado:
+              ID de instalación (solo lectura):{' '}
+              {userId ??
+                (registrationState === 'loading'
+                  ? 'Registrando...'
+                  : 'Pendiente de conexión')}
             </Text>
-            <TextInput
-              value={settings.backendUrl}
-              onChangeText={(backendUrl) => onUpdateSettings({ backendUrl })}
-              placeholder="https://aegis.example.com"
-              placeholderTextColor={V.textSecondary}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              style={[styles.input, { marginTop: spacing.sm }]}
-            />
+            {!userId ? (
+              <Pressable
+                onPress={() => void onRetryRegistration()}
+                style={[styles.secondaryBtn, { marginTop: spacing.sm, alignItems: 'center' }]}
+              >
+                <Text style={styles.secondaryBtnText}>Reintentar registro</Text>
+              </Pressable>
+            ) : null}
+
             <View style={styles.inputRow}>
               <TextInput
-                value={settings.userId}
-                onChangeText={(userId) => onUpdateSettings({ userId })}
-                placeholder="usr_demo_01"
+                value={settings.alias}
+                onChangeText={(alias) => onUpdateSettings({ alias })}
+                placeholder="Tu alias (ej. Ana)"
+                placeholderTextColor={V.textSecondary}
+                style={styles.input}
+              />
+              <Pressable
+                onPress={() => void handleSaveAliasPress()}
+                style={styles.primaryBtn}
+              >
+                <Text style={styles.primaryBtnText}>Guardar</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.inputRow}>
+              <TextInput
+                value={settings.backendUrl}
+                onChangeText={(backendUrl) => onUpdateSettings({ backendUrl })}
+                placeholder="https://165-22-152-237.nip.io"
                 placeholderTextColor={V.textSecondary}
                 autoCapitalize="none"
                 autoCorrect={false}
+                keyboardType="url"
                 style={styles.input}
               />
               <Pressable
@@ -930,6 +1022,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     paddingHorizontal: 11,
     paddingVertical: 7,
+    justifyContent: 'center',
   },
   secondaryBtnText: {
     color: V.textPrimary,
@@ -972,7 +1065,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   contactsList: {
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
     gap: 8,
   },
   contactItem: {

@@ -1,8 +1,29 @@
 import type {
   AppSettings,
+  BackendContact,
+  ContactKind,
+  DeviceRole,
   SensitivityLevel,
   SilentTriggerType,
 } from '../types/app';
+
+export class ApiHttpError extends Error {
+  public readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiHttpError';
+    this.status = status;
+  }
+}
+
+/**
+ * Per auth-contract.md & Issue #29:
+ * 403, 409, 410, 413 on upload indicate a terminal condition — stop retrying.
+ */
+export function isTerminalUploadStatus(status: number): boolean {
+  return status === 403 || status === 409 || status === 410 || status === 413;
+}
 
 export interface LocationSnapshot {
   readonly lat: number;
@@ -11,7 +32,7 @@ export interface LocationSnapshot {
 }
 
 export interface TriggerEmergencyRequest {
-  readonly user_id: string;
+  readonly user_id?: string;
   readonly trigger_type: SilentTriggerType;
   readonly confidence: number;
   readonly timestamp_utc: string;
@@ -36,10 +57,13 @@ export interface TriggerEmergencyRequest {
   };
 }
 
+/**
+ * Intentionally omits ephemeral_token so the protected device never stores
+ * or displays the live listening link token.
+ */
 export interface TriggerEmergencyResponse {
   readonly emergency_id: string;
   readonly status?: string;
-  readonly ephemeral_token?: string;
 }
 
 export interface TelemetryRequest {
@@ -54,6 +78,24 @@ export interface AudioChunkUploadParams {
   readonly uri: string;
   readonly seq: number;
   readonly durationMs: number;
+}
+
+export interface RegisterUserRequest {
+  readonly alias: string;
+  readonly role: 'PROTECTED' | 'GUARDIAN';
+}
+
+export interface RegisterUserResponse {
+  readonly id: string;
+  readonly alias: string;
+  readonly role: 'PROTECTED' | 'GUARDIAN';
+  readonly device_token: string | null;
+}
+
+export interface TelegramInviteResponse {
+  readonly deep_link: string;
+  readonly code?: string;
+  readonly expires_at?: string;
 }
 
 export type FetchLike = (
@@ -73,10 +115,28 @@ export function normalizeBaseUrl(rawUrl: string): string {
   return rawUrl.trim().replace(/\/+$/, '');
 }
 
+export function toBackendRole(role: DeviceRole): 'PROTECTED' | 'GUARDIAN' {
+  return role === 'guardian' ? 'GUARDIAN' : 'PROTECTED';
+}
+
+export function buildAuthHeaders(
+  deviceToken?: string | null,
+  jsonContent = true
+): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (jsonContent) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (deviceToken) {
+    headers.Authorization = `Bearer ${deviceToken}`;
+  }
+  return headers;
+}
+
 export function buildTriggerPayload(params: {
+  readonly userId?: string | null;
   readonly settings: Pick<
     AppSettings,
-    | 'userId'
     | 'sensitivity'
     | 'sendGps'
     | 'sendAudio'
@@ -96,7 +156,7 @@ export function buildTriggerPayload(params: {
   readonly timestampUtc?: string;
 }): TriggerEmergencyRequest {
   return {
-    user_id: params.settings.userId,
+    ...(params.userId ? { user_id: params.userId } : {}),
     trigger_type: params.triggerType,
     confidence: params.confidence,
     timestamp_utc: params.timestampUtc ?? new Date().toISOString(),
@@ -122,20 +182,56 @@ export function buildTriggerPayload(params: {
   };
 }
 
+/**
+ * POST /api/v1/users/register
+ * - Without deviceToken: creates a new device user (never sends id).
+ * - With deviceToken: updates alias and role of the authenticated user.
+ */
+export async function registerUser(
+  baseUrl: string,
+  payload: RegisterUserRequest,
+  deviceToken?: string | null,
+  fetchImpl: FetchLike = fetch
+): Promise<RegisterUserResponse> {
+  const url = `${normalizeBaseUrl(baseUrl)}/api/v1/users/register`;
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: buildAuthHeaders(deviceToken, true),
+    body: JSON.stringify({
+      alias: payload.alias.trim() || 'Usuario',
+      role: payload.role,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new ApiHttpError(res.status, `Register failed with HTTP ${res.status}`);
+  }
+
+  const data = (await res.json()) as Record<string, unknown>;
+  return {
+    id: String(data.id ?? ''),
+    alias: String(data.alias ?? payload.alias),
+    role: data.role === 'GUARDIAN' ? 'GUARDIAN' : 'PROTECTED',
+    device_token:
+      typeof data.device_token === 'string' ? data.device_token : null,
+  };
+}
+
 export async function triggerEmergency(
   baseUrl: string,
   payload: TriggerEmergencyRequest,
+  deviceToken?: string | null,
   fetchImpl: FetchLike = fetch
 ): Promise<TriggerEmergencyResponse> {
   const url = `${normalizeBaseUrl(baseUrl)}/api/v1/emergencies/trigger`;
   const res = await fetchImpl(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildAuthHeaders(deviceToken, true),
     body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
-    throw new Error(`Trigger failed with HTTP ${res.status}`);
+    throw new ApiHttpError(res.status, `Trigger failed with HTTP ${res.status}`);
   }
 
   const data = (await res.json()) as Record<string, unknown>;
@@ -146,13 +242,10 @@ export async function triggerEmergency(
         ? data.id
         : `emg_local_${Date.now()}`;
 
+  // Intentionally drop ephemeral_token on the protected phone.
   return {
     emergency_id: emergencyId,
     status: typeof data.status === 'string' ? data.status : undefined,
-    ephemeral_token:
-      typeof data.ephemeral_token === 'string'
-        ? data.ephemeral_token
-        : undefined,
   };
 }
 
@@ -160,17 +253,21 @@ export async function sendTelemetry(
   baseUrl: string,
   emergencyId: string,
   payload: TelemetryRequest,
+  deviceToken?: string | null,
   fetchImpl: FetchLike = fetch
 ): Promise<void> {
   const url = `${normalizeBaseUrl(baseUrl)}/api/v1/emergencies/${encodeURIComponent(emergencyId)}/telemetry`;
   const res = await fetchImpl(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildAuthHeaders(deviceToken, true),
     body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
-    throw new Error(`Telemetry failed with HTTP ${res.status}`);
+    throw new ApiHttpError(
+      res.status,
+      `Telemetry failed with HTTP ${res.status}`
+    );
   }
 }
 
@@ -178,13 +275,13 @@ export async function uploadAudioChunk(
   baseUrl: string,
   emergencyId: string,
   chunk: AudioChunkUploadParams,
+  deviceToken?: string | null,
   fetchImpl: FetchLike = fetch
 ): Promise<void> {
   const url = `${normalizeBaseUrl(baseUrl)}/api/v1/emergencies/${encodeURIComponent(emergencyId)}/audio-chunks`;
   const form = new FormData();
   form.append('seq', String(chunk.seq));
   form.append('duration_ms', String(chunk.durationMs));
-  // React Native FormData file descriptor for multipart upload.
   form.append('file', {
     uri: chunk.uri,
     name: `chunk_${chunk.seq}.m4a`,
@@ -193,11 +290,15 @@ export async function uploadAudioChunk(
 
   const res = await fetchImpl(url, {
     method: 'POST',
+    headers: buildAuthHeaders(deviceToken, false),
     body: form,
   });
 
   if (!res.ok) {
-    throw new Error(`Audio chunk upload failed with HTTP ${res.status}`);
+    throw new ApiHttpError(
+      res.status,
+      `Audio chunk upload failed with HTTP ${res.status}`
+    );
   }
 }
 
@@ -205,18 +306,148 @@ export async function resolveEmergency(
   baseUrl: string,
   emergencyId: string,
   isDuress: boolean,
+  deviceToken?: string | null,
   fetchImpl: FetchLike = fetch
 ): Promise<void> {
   const url = `${normalizeBaseUrl(baseUrl)}/api/v1/emergencies/${encodeURIComponent(emergencyId)}/resolve`;
   const res = await fetchImpl(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildAuthHeaders(deviceToken, true),
     body: JSON.stringify({ is_duress: isDuress }),
   });
 
   if (!res.ok) {
-    throw new Error(`Resolve failed with HTTP ${res.status}`);
+    throw new ApiHttpError(res.status, `Resolve failed with HTTP ${res.status}`);
   }
+}
+
+function normalizeContactKind(raw: unknown): ContactKind {
+  if (raw === 'TELEGRAM' || raw === 'GUARDIAN' || raw === 'PHONE') {
+    return raw;
+  }
+  return 'PHONE';
+}
+
+export async function listContacts(
+  baseUrl: string,
+  userId: string,
+  deviceToken?: string | null,
+  fetchImpl: FetchLike = fetch
+): Promise<BackendContact[]> {
+  const url = `${normalizeBaseUrl(baseUrl)}/api/v1/users/${encodeURIComponent(userId)}/contacts`;
+  const res = await fetchImpl(url, {
+    method: 'GET',
+    headers: buildAuthHeaders(deviceToken, false),
+  });
+
+  if (!res.ok) {
+    throw new ApiHttpError(
+      res.status,
+      `List contacts failed with HTTP ${res.status}`
+    );
+  }
+
+  const raw = (await res.json()) as unknown;
+  const items = Array.isArray(raw)
+    ? raw
+    : Array.isArray((raw as { contacts?: unknown })?.contacts)
+      ? ((raw as { contacts: unknown[] }).contacts)
+      : [];
+
+  return items.map((item) => {
+    const rec = item as Record<string, unknown>;
+    return {
+      id: String(rec.id ?? ''),
+      name: String(rec.name ?? 'Contacto'),
+      kind: normalizeContactKind(rec.kind),
+      phone: typeof rec.phone === 'string' ? rec.phone : null,
+      created_at:
+        typeof rec.created_at === 'string' ? rec.created_at : undefined,
+    };
+  });
+}
+
+export async function createPhoneContact(
+  baseUrl: string,
+  userId: string,
+  contact: { readonly name: string; readonly phone: string },
+  deviceToken?: string | null,
+  fetchImpl: FetchLike = fetch
+): Promise<BackendContact> {
+  const url = `${normalizeBaseUrl(baseUrl)}/api/v1/users/${encodeURIComponent(userId)}/contacts`;
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: buildAuthHeaders(deviceToken, true),
+    body: JSON.stringify({
+      name: contact.name.trim(),
+      phone: contact.phone.trim(),
+    }),
+  });
+
+  if (!res.ok) {
+    throw new ApiHttpError(
+      res.status,
+      `Create contact failed with HTTP ${res.status}`
+    );
+  }
+
+  const rec = (await res.json()) as Record<string, unknown>;
+  return {
+    id: String(rec.id ?? `c_${Date.now()}`),
+    name: String(rec.name ?? contact.name.trim()),
+    kind: normalizeContactKind(rec.kind),
+    phone: typeof rec.phone === 'string' ? rec.phone : contact.phone.trim(),
+    created_at: typeof rec.created_at === 'string' ? rec.created_at : undefined,
+  };
+}
+
+export async function deleteContact(
+  baseUrl: string,
+  userId: string,
+  contactId: string,
+  deviceToken?: string | null,
+  fetchImpl: FetchLike = fetch
+): Promise<void> {
+  const url = `${normalizeBaseUrl(baseUrl)}/api/v1/users/${encodeURIComponent(userId)}/contacts/${encodeURIComponent(contactId)}`;
+  const res = await fetchImpl(url, {
+    method: 'DELETE',
+    headers: buildAuthHeaders(deviceToken, false),
+  });
+
+  if (!res.ok) {
+    throw new ApiHttpError(
+      res.status,
+      `Delete contact failed with HTTP ${res.status}`
+    );
+  }
+}
+
+export async function createTelegramInvite(
+  baseUrl: string,
+  deviceToken?: string | null,
+  userId?: string | null,
+  fetchImpl: FetchLike = fetch
+): Promise<TelegramInviteResponse> {
+  const url = `${normalizeBaseUrl(baseUrl)}/api/v1/telegram/invites`;
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: buildAuthHeaders(deviceToken, true),
+    body: JSON.stringify(userId ? { user_id: userId } : {}),
+  });
+
+  if (!res.ok) {
+    throw new ApiHttpError(
+      res.status,
+      `Create Telegram invite failed with HTTP ${res.status}`
+    );
+  }
+
+  const rec = (await res.json()) as Record<string, unknown>;
+  return {
+    deep_link: String(rec.deep_link ?? ''),
+    code: typeof rec.code === 'string' ? rec.code : undefined,
+    expires_at: typeof rec.expires_at === 'string' ? rec.expires_at : undefined,
+  };
 }
 
 export async function checkBackendHealth(
@@ -235,18 +466,21 @@ export async function checkBackendHealth(
 export async function acknowledgeEmergency(
   baseUrl: string,
   emergencyId: string,
-  guardianUserId: string,
+  deviceToken?: string | null,
   fetchImpl: FetchLike = fetch
 ): Promise<void> {
   const url = `${normalizeBaseUrl(baseUrl)}/api/v1/emergencies/${encodeURIComponent(emergencyId)}/acknowledge`;
   const res = await fetchImpl(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ guardian_user_id: guardianUserId }),
+    headers: buildAuthHeaders(deviceToken, true),
+    body: JSON.stringify({}),
   });
 
   if (!res.ok) {
-    throw new Error(`Acknowledge failed with HTTP ${res.status}`);
+    throw new ApiHttpError(
+      res.status,
+      `Acknowledge failed with HTTP ${res.status}`
+    );
   }
 }
 
@@ -255,13 +489,14 @@ export async function sendIotCommand(
   zoneId: string,
   command: 'ACTIVATE' | 'DEACTIVATE',
   emergencyId?: string,
+  deviceToken?: string | null,
   fetchImpl: FetchLike = fetch
 ): Promise<void> {
   const url = `${normalizeBaseUrl(baseUrl)}/api/v1/iot/${encodeURIComponent(zoneId)}/command`;
   const active = command === 'ACTIVATE';
   const res = await fetchImpl(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildAuthHeaders(deviceToken, true),
     body: JSON.stringify({
       command,
       emergency_id: emergencyId ?? null,
@@ -271,7 +506,10 @@ export async function sendIotCommand(
   });
 
   if (!res.ok) {
-    throw new Error(`IoT command failed with HTTP ${res.status}`);
+    throw new ApiHttpError(
+      res.status,
+      `IoT command failed with HTTP ${res.status}`
+    );
   }
 }
 
@@ -285,7 +523,10 @@ export function buildGuardianWsUrl(baseUrl: string, userId: string): string {
   return `${wsBase}/ws/guardian/${encodeURIComponent(userId)}`;
 }
 
-export function resolveAudioChunkUrl(baseUrl: string, chunkUrl: string): string {
+export function resolveAudioChunkUrl(
+  baseUrl: string,
+  chunkUrl: string
+): string {
   if (chunkUrl.startsWith('http://') || chunkUrl.startsWith('https://')) {
     return chunkUrl;
   }

@@ -26,7 +26,7 @@ La variante **offline** incluye el paquete JavaScript y los modelos, sin permiso
 
 La portada mínima de ChromaTap tiene un botón **Probar voz**. Los archivos visuales de `feat/design-proposal` están integrados; el juego completo todavía es el prototipo HTML, no se ha portado a Android.
 
-En la pantalla de prueba, el icono de micrófono cambia cada aproximadamente dos segundos: verde si la voz coincide, ámbar si es dudosa, rojo si no coincide y gris ante silencio o una evaluación vencida. Hablar normalmente prueba la identidad; decir «auxilio» prueba además la palabra clave. Una coincidencia de voz sin palabra clave no emite una activación. Estas evaluaciones continuas son temporales y no se guardan en el historial.
+En la pantalla de prueba, el micrófono escucha continuamente, pero solo compara la identidad tras detectar **auxilio**. El icono se vuelve verde si coincide, rojo si no coincide y ámbar si es dudoso; vuelve a gris tras 3.5 segundos. Hablar sin la palabra clave no cambia el resultado. Para comparar dos personas, registrar únicamente a la primera y alternar «auxilio» con pausas, sin reemplazar el perfil entre intentos. Los resultados quedan en el historial con fecha.
 
 Con un perfil guardado, la app intenta iniciar la escucha al abrirse, y también al terminar el registro. La captura continúa al volver a la portada; detenerla sigue siendo posible desde la pantalla o la notificación. Durante el registro se usa el micrófono para las muestras en lugar de la escucha de protección. Android puede impedir o interrumpir el acceso; el indicador no garantiza disponibilidad permanente.
 
@@ -50,7 +50,7 @@ La similitud no es una probabilidad. Los umbrales iniciales (`0.65` confirmar, m
 
 `SiVoice`: `getStatus`, `beginEnrollment(consent)`, `captureSample`, `finishEnrollment`, `cancelEnrollment`, `startListening`, `stopListening`, `deleteProfile`.
 
-Eventos: `SiStatus`, `SiEvaluation`, `SiActivation` y `SiVoiceActivity`. Este último informa la comparación continua, incluyendo `silent` cuando no hay audio suficiente, sin generar activaciones ni guardar historial. `getStatus` incluye la última evaluación de voz en `voice` para recuperar el indicador al volver a la pantalla. Los resultados de palabra clave contienen `timestamp`, `outcome` (`confirmed`, `rejected`, `doubtful`), `similarity` nullable, `reason` y `experimental: true`. No contienen audio. La UI sincroniza estado al volver al primer plano; el servicio no depende de que React esté visible.
+Eventos: `SiStatus`, `SiEvaluation` y `SiActivation`. Solo se verifica la identidad para fragmentos donde se detectó «auxilio». `getStatus` incluye la última evaluación de voz en `voice` para recuperar el indicador al volver a la pantalla. Los resultados de palabra clave contienen `timestamp`, `outcome` (`confirmed`, `rejected`, `doubtful`), `similarity` nullable, `reason` y `experimental: true`. No contienen audio. La UI sincroniza estado al volver al primer plano; el servicio no depende de que React esté visible.
 
 ## Límites de esta entrega
 

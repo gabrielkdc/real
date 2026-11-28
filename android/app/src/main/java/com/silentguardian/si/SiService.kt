@@ -12,14 +12,12 @@ import org.vosk.Recognizer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 
 class SiService : Service() {
     @Volatile private var running = false
     @Volatile private var recorder: AudioRecord? = null
     private val finished = CountDownLatch(1)
     private val verifier = Executors.newSingleThreadExecutor()
-    private val verificationBusy = AtomicBoolean(false)
     private var wakeLock: PowerManager.WakeLock? = null
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
@@ -78,7 +76,6 @@ class SiService : Service() {
             val ring = AudioRing()
             SiRuntime.audioSamplesCaptured = 0
             var lastActivation = -160000L
-            var lastVoiceCheck = 0L
             SiRuntime.lastVoice = null
             while (running) {
                 val count = input.read(buffer, 0, buffer.size)
@@ -86,27 +83,6 @@ class SiService : Service() {
                 val floats = FloatArray(count) { buffer[it] / 32768f }
                 ring.append(floats)
                 SiRuntime.audioSamplesCaptured = ring.total
-                if (ring.total - lastVoiceCheck >= 32000 && verificationBusy.compareAndSet(false, true)) {
-                    lastVoiceCheck = ring.total
-                    val fragment = ring.range(ring.total - 32000, ring.total)
-                    val voiceEngine = checkNotNull(engine)
-                    verifier.execute {
-                        try {
-                            var score: Float? = null
-                            try {
-                                score = VoiceCore.similarity(profile, voiceEngine.embedding(VoiceCore.prepare(fragment, 0.5f)))
-                            } catch (_: IllegalArgumentException) { }
-                            val event = JSONObject().put("timestamp", System.currentTimeMillis())
-                                .put("outcome", if (score == null) "silent" else VoiceCore.classify(score, true))
-                                .put("similarity", score?.toDouble() ?: JSONObject.NULL)
-                            if (running) {
-                                SiRuntime.lastVoice = event
-                                SiRuntime.emit("SiVoiceActivity", event)
-                            }
-                        } catch (e: Exception) { if (running) fail(e.message ?: "Falló la comparación de voz") }
-                        finally { verificationBusy.set(false) }
-                    }
-                }
                 if (recognizer.acceptWaveForm(buffer, count)) {
                     val result = JSONObject(recognizer.result)
                     val words = result.optJSONArray("result")
@@ -139,6 +115,7 @@ class SiService : Service() {
                         if (!running) return@execute
                         store.log(event)
                         SiRuntime.lastResult = event
+                        SiRuntime.lastVoice = event
                         SiRuntime.emit("SiEvaluation", event)
                         if (outcome == "confirmed") SiRuntime.emit("SiActivation", event)
                         } catch (e: Exception) { if (running) fail(e.message ?: "Falló la verificación SI") }

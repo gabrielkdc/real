@@ -63,12 +63,13 @@ test('a failed profile save does not activate listening', async () => {
   expect(JSON.stringify(tree.toJSON())).toContain('No se pudo guardar');
 });
 
- test('live voice indicator changes on a match and expires instead of staying green', async () => {
+ test('keyword result changes the indicator and expires instead of staying green', async () => {
   jest.useFakeTimers();
   mockStatus.mockResolvedValue({...snapshot, hasProfile: true, state: 'listening'});
   await mount();
-  const callback = (events.addListener as jest.Mock).mock.calls.find(call => call[0] === 'SiVoiceActivity')![1];
-  await act(async () => { callback(JSON.stringify({timestamp: Date.now(), outcome: 'confirmed', similarity: 0.9})); });
+  const callback = (events.addListener as jest.Mock).mock.calls.find(call => call[0] === 'SiEvaluation')![1];
+  mockStatus.mockResolvedValue({...snapshot, hasProfile: true, state: 'listening', voice: {timestamp: Date.now(), outcome: 'confirmed', similarity: 0.9}});
+  await act(async () => { callback(); });
   expect(JSON.stringify(tree.toJSON())).toContain('Tu voz detectada');
   await act(async () => { jest.advanceTimersByTime(4000); });
   expect(JSON.stringify(tree.toJSON())).not.toContain('Tu voz detectada');
@@ -82,4 +83,15 @@ test('opens the voice laboratory from the simple home button and returns', async
   expect(JSON.stringify(tree.toJSON())).toContain('Registrar mi voz');
   await press('VOLVER');
   expect(JSON.stringify(tree.toJSON())).toContain('Probar voz');
+});
+
+test('shows a different voice when auxilio is detected with a nonmatching profile', async () => {
+  mockStatus.mockResolvedValue({...snapshot, hasProfile: true, state: 'listening'});
+  await mount();
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Tu voz detectada');
+  const callback = (events.addListener as jest.Mock).mock.calls.find(call => call[0] === 'SiEvaluation')![1];
+  mockStatus.mockResolvedValue({...snapshot, hasProfile: true, state: 'listening', voice: {timestamp: Date.now(), outcome: 'rejected', similarity: 0.1}});
+  await act(async () => { callback(); });
+  expect(JSON.stringify(tree.toJSON())).toContain('Otra voz detectada');
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Tu voz detectada');
 });

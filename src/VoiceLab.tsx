@@ -27,7 +27,6 @@ export default function VoiceLab({onBack}: {onBack?: () => void}) {
     const subscriptions = [
       events.addListener('SiStatus', () => refresh()),
       events.addListener('SiEvaluation', () => refresh()),
-      events.addListener('SiVoiceActivity', (value: string) => setVoice(JSON.parse(value))),
       AppState.addEventListener('change', state => { if (state === 'active') { refresh(); } }),
     ];
     return () => subscriptions.forEach(item => item.remove());
@@ -55,14 +54,14 @@ export default function VoiceLab({onBack}: {onBack?: () => void}) {
   const prompt = prompts[status.samples];
   const recent = active && voice && now - voice.timestamp < 3500 ? voice.outcome : 'silent';
   const micColor = recent === 'confirmed' ? '#22C55E' : recent === 'doubtful' ? '#F59E0B' : recent === 'rejected' ? '#EF4444' : '#94A3B8';
-  const micLabel = recent === 'confirmed' ? 'Tu voz detectada' : recent === 'doubtful' ? 'Voz dudosa' : recent === 'rejected' ? 'Otra voz detectada' : active ? 'Micrófono activo · esperando voz' : 'Micrófono detenido';
+  const micLabel = recent === 'confirmed' ? 'Tu voz detectada' : recent === 'doubtful' ? 'Voz dudosa' : recent === 'rejected' ? 'Otra voz detectada' : active ? 'Micrófono activo · esperando «auxilio»' : 'Micrófono detenido';
   return <SafeAreaProvider><SafeAreaView style={styles.safe}>
     <StatusBar barStyle="light-content" backgroundColor="#102A29" />
     <ScrollView contentContainerStyle={styles.page}>
       <View style={styles.header}><Text style={styles.brand}>Prueba de voz</Text>{onBack ? <Pressable accessibilityRole="button" disabled={busy} onPress={onBack}><Text style={styles.tag}>VOLVER</Text></Pressable> : null}</View>
       <Text style={styles.eyebrow}>PROTECCIÓN POR VOZ · PROTOTIPO</Text>
       <Text accessibilityRole="header" style={styles.title}>Registra y prueba.</Text>
-      <Text style={styles.intro}>Habla y observa el indicador: verde si coincide tu voz, ámbar si es dudosa, rojo si no coincide y gris si no hay voz reciente. Después di «auxilio» y deja una pausa para probar la palabra clave.</Text>
+      <Text style={styles.intro}>Di «auxilio» y deja una pausa. Solo al detectar esa palabra compararemos la voz: verde si coincide, rojo si no coincide y ámbar si el resultado es dudoso. Otras palabras no cambian el indicador.</Text>
       <View style={styles.status}>
         <View accessibilityRole="image" accessibilityLabel={micLabel} style={styles.mic}>
           <View style={[styles.micBody, {backgroundColor: micColor}]} />
@@ -102,7 +101,8 @@ export default function VoiceLab({onBack}: {onBack?: () => void}) {
           {text: 'Conservar', style: 'cancel'}, {text: 'Eliminar', style: 'destructive', onPress: () => execute(() => si.deleteProfile())},
         ])} /> : null}
       </View>}
-      <Text style={styles.section}>ÚLTIMAS EVALUACIONES</Text>
+      <Text style={styles.section}>PRUEBAS DE «AUXILIO»</Text>
+      <Text style={styles.muted}>Conserva el perfil de la primera persona. Túrnense diciendo «auxilio» con una pausa entre intentos. No vuelvan a registrar el perfil al cambiar de persona.</Text>
       {status.evaluations.length ? [...status.evaluations].reverse().slice(0, 10).map((item, i) => <View key={`${item.timestamp}-${i}`} style={styles.evaluation}>
         <Text style={styles.result}>{outcomeNames[item.outcome]}</Text>
         <Text style={styles.muted}>{new Date(item.timestamp).toLocaleString('es-MX')}</Text>

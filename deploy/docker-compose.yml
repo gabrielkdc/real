@@ -1,0 +1,103 @@
+# Aegis public deployment. See README.md.
+# Profiles (COMPOSE_PROFILES in .env): "web" = web_dashboard, "iot" = mosquitto.
+# Default (empty) starts only caddy + backend.
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  caddy:
+    <<: *common
+    image: caddy:2.10-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env (e.g. aegis.example.com)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backend:
+    <<: *common
+    build: ../backend
+    environment:
+      PUBLIC_BASE_URL: https://${DOMAIN}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -hex 32)}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_DEFAULT_CHAT_ID: ${TELEGRAM_DEFAULT_CHAT_ID:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: "1883"
+      AUDIO_RETENTION_MINUTES: ${AUDIO_RETENTION_MINUTES:-1440}
+      # In-memory WS hub + SQLite: exactly one worker.
+      WEB_CONCURRENCY: "1"
+      UVICORN_ACCESS_LOG: "false"
+      # Safe: the backend is only reachable through caddy.
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - aegis_data:/data
+      - audio_chunks:/tmp/audio_chunks
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  web_dashboard:
+    <<: *common
+    profiles: ["web"]
+    build: ../web_dashboard
+    environment:
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+
+  # Safety net only: the backend deletes chunks when an emergency expires.
+  audio_janitor:
+    <<: *common
+    image: alpine:3.20
+    environment:
+      AUDIO_RETENTION_MINUTES: ${AUDIO_RETENTION_MINUTES:-1440}
+    command:
+      - sh
+      - -c
+      - 'while true; do find /chunks -type f -mmin +$$AUDIO_RETENTION_MINUTES -delete; sleep 3600; done'
+    volumes:
+      - audio_chunks:/chunks
+
+  mosquitto:
+    <<: *common
+    profiles: ["iot"]
+    image: eclipse-mosquitto:2.0.21
+    ports:
+      - "1883:1884" # authenticated ESP32 listener; the anonymous 1883 stays internal
+    environment:
+      MQTT_DEVICE_USER: ${MQTT_DEVICE_USER:-aegis_device}
+      MQTT_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:-}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        [ -n "$$MQTT_DEVICE_PASSWORD" ] || { echo "MQTT_DEVICE_PASSWORD is empty" >&2; exit 1; }
+        mosquitto_passwd -b -c /mosquitto/passwd "$$MQTT_DEVICE_USER" "$$MQTT_DEVICE_PASSWORD" || exit 1
+        chown mosquitto /mosquitto/passwd
+        exec mosquitto -c /mosquitto/config/mosquitto.conf
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto.acl:/mosquitto/config/mosquitto.acl:ro
+
+volumes:
+  caddy_data:
+  caddy_config:
+  aegis_data:
+  audio_chunks:

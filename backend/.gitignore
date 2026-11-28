@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets & local data
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+tmp_audio/

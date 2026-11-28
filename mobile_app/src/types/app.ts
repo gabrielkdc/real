@@ -16,11 +16,13 @@ export interface EmergencyContact {
 }
 
 export type SilentTriggerType =
-  | 'COERCION_SEQUENCE'
-  | 'MANUAL_TEST'
   | 'TACTILE_3_TAP'
+  | 'VOICE_KEYWORD'
   | 'KINEMATIC_FALL'
-  | 'KINEMATIC_STRUGGLE';
+  | 'KINEMATIC_STRUGGLE'
+  | 'MULTIMODAL'
+  | 'COERCION_SEQUENCE'
+  | 'MANUAL_TEST';
 
 export interface SilentEvent {
   readonly id: string;
@@ -31,6 +33,8 @@ export interface SilentEvent {
 }
 
 export interface AppSettings {
+  readonly backendUrl: string;
+  readonly userId: string;
   readonly facade: GameFacadeThemeName;
   readonly role: DeviceRole;
   readonly guardianAlertMode: GuardianAlertMode;
@@ -43,12 +47,15 @@ export interface AppSettings {
   readonly sendGps: boolean;
   readonly sendAudio: boolean;
   readonly sendText: boolean;
+  readonly audioWindowSeconds: number;
   readonly keywords: readonly string[];
   readonly contacts: readonly EmergencyContact[];
   readonly bestScore: number;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
+  backendUrl: 'https://aegis.example.com',
+  userId: 'usr_demo_01',
   facade: 'pastelLight',
   role: 'protected',
   guardianAlertMode: 'discreet',
@@ -61,6 +68,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   sendGps: true,
   sendAudio: true,
   sendText: true,
+  audioWindowSeconds: 30,
   keywords: ['Auxilio', 'Socorro', 'Ayuda'],
   contacts: [
     { id: 'c-1', name: 'Mamá', phone: '+52 614 123 4567' },

@@ -214,7 +214,10 @@ Una vez confirmada la emergencia (y **nunca antes**):
 { "event": "emergency.telemetry", "data": { "emergency_id": "emg_101", "lat": 28.6354, "lng": -106.0890, "battery_pct": 77 } }
 { "event": "emergency.coercion", "data": { "emergency_id": "emg_101", "coercion_detected": true, "message": "Intento de cancelación bajo coacción detectado" } }
 { "event": "iot.updated", "data": { "zone_id": "cuadra_chihuahua_01", "exterior_lights_on": true, "community_siren_on": true } }
+{ "event": "emergency.resolved", "data": { "emergency_id": "emg_101", "status": "RESOLVED" } }
 ```
+
+> `emergency.resolved` se emite **solo** cuando la emergencia se cierra realmente. Con `is_duress: true` no se emite: el backend responde `200 OK` simulado, mantiene la emergencia `ACTIVE` y publica `emergency.coercion` (ver 6.2 y `docs/business/rules.md` §4).
 
 #### Tópico MQTT (`aegis/zone/{zone_id}/alarm`)
 ```json

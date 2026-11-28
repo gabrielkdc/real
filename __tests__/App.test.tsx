@@ -14,6 +14,8 @@ jest.mock('../src/si', () => ({
   getStatus: jest.fn(), microphonePermission: jest.fn(async () => {}),
   prompts: Array.from({length: 9}, () => ({text: 'Auxilio', seconds: 3})),
   si: {
+    getProtectionSettings: jest.fn(async () => JSON.stringify({settings: {version: 1, voice: true, home: false, bicycle: false}, simulations: []})),
+    setProtectionEnabled: jest.fn(async () => '{}'), simulateProtectionEvent: jest.fn(async () => '{}'),
     beginEnrollment: jest.fn(async () => true), captureSample: jest.fn(async () => 1),
     finishEnrollment: jest.fn(async () => true), startListening: jest.fn(async () => true),
     cancelEnrollment: jest.fn(async () => true), stopListening: jest.fn(async () => true),
@@ -96,4 +98,16 @@ test('shows a different voice when auxilio is detected with a nonmatching profil
   expect(JSON.stringify(tree.toJSON())).toContain('Otra voz detectada');
   expect(JSON.stringify(tree.toJSON())).toContain('ayuda');
   expect(JSON.stringify(tree.toJSON())).not.toContain('Tu voz detectada');
+});
+
+test('opening the app does not start the microphone when voice is disabled', async () => {
+  mockStatus.mockResolvedValue({...snapshot, hasProfile: true, protections: {version: 1, voice: false, home: true, bicycle: true}});
+  await act(async () => { tree = renderer.create(<RootApp />); });
+  expect(si.startListening).not.toHaveBeenCalled();
+});
+test('saving enrollment with voice disabled saves only and does not activate the microphone', async () => {
+  mockStatus.mockResolvedValue({...snapshot, enrolling: true, samples: 9, protections: {version: 1, voice: false, home: false, bicycle: true}});
+  await mount(); await press('Guardar perfil');
+  expect(si.finishEnrollment).toHaveBeenCalledTimes(1);
+  expect(si.startListening).not.toHaveBeenCalled();
 });

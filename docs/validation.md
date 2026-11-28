@@ -27,3 +27,7 @@ Ejecutar ocho horas por celular con pantalla bloqueada y reproducción controlad
 Pasaron cuatro pruebas de interfaz, once pruebas unitarias Kotlin y tres pruebas de integración en un emulador Android 13 en modo avión. Las pruebas de integración comprobaron carga de ambos modelos, vectores de 512 valores, ausencia de la palabra clave ante silencio, cifrado y borrado, y captura del micrófono con la actividad detenida en segundo plano. La interfaz arrancó desde el APK autocontenido y se inspeccionó visualmente. TypeScript y ESLint pasaron. El APK no solicita permiso de internet.
 
 Pendientes: voces reales, pantalla bloqueada en celulares físicos, ocho horas de continuidad y consumo, calibración y mediciones de precisión. Este prototipo no debe considerarse un servicio de emergencia validado.
+
+## Protecciones configurables
+
+En feature/protection-modes pasaron 13 pruebas de interfaz, 17 pruebas unitarias Kotlin y cuatro pruebas instrumentadas en Android 13. Estas últimas incluyen persistencia de preferencias e historial simulado, límite de 50 resultados, eliminación del perfil sin borrar configuración y detención del servicio mediante el mismo método nativo usado por el interruptor. TypeScript, ESLint y el empaquetado del APK también se verifican para esta entrega. Estas pruebas no validan detección real de caídas, gritos o golpes; esos eventos solo se simulan.

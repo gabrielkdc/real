@@ -28,6 +28,7 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
     @ReactMethod fun getStatus(promise: Promise) = run(promise) {
         val store = SecureStore(context)
         JSONObject().put("state", SiRuntime.state).put("message", SiRuntime.message)
+            .put("protections", ProtectionRepository(store).json())
             .put("voice", SiRuntime.lastVoice ?: JSONObject.NULL)
             .put("keywords", JSONArray(VoiceCore.KEYWORDS))
             .put("hasProfile", store.profile() != null).put("enrolling", enrolling).put("samples", vectors.size)
@@ -95,10 +96,32 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
         vectors.clear(); hashes.clear(); enrolling = false; engine?.close(); engine = null
     }
     @ReactMethod fun startListening(promise: Promise) = run(promise) {
+        check(ProtectionRepository(SecureStore(context)).config().voice) { "Activa Ayuda por voz en Mis protecciones" }
         foreground(); check(!enrolling) { "Termina o cancela el registro" }
         check(SecureStore(context).profile() != null) { "Primero registra tu voz" }
         context.startForegroundService(Intent(context, SiService::class.java))
         true
+    }
+    @ReactMethod fun getProtectionSettings(promise: Promise) = run(promise) {
+        val repository = ProtectionRepository(SecureStore(context))
+        JSONObject().put("settings", repository.json()).put("simulations", repository.history()).toString()
+    }
+    @ReactMethod fun setProtectionEnabled(mode: String, enabled: Boolean, promise: Promise) = run(promise) {
+        val store = SecureStore(context)
+        val repository = ProtectionRepository(store)
+        val next = repository.config().updated(mode, enabled)
+        if (mode == "voice" && !enabled) SiService.stopAndWait()
+        repository.save(next)
+        if (mode == "voice" && enabled && !enrolling && store.profile() != null) {
+            try { foreground(); context.startForegroundService(Intent(context, SiService::class.java)) }
+            catch (e: Exception) { SiRuntime.status("error", e.message ?: "No se pudo iniciar el micrófono"); throw e }
+        }
+        repository.json(next).toString()
+    }
+    @ReactMethod fun simulateProtectionEvent(mode: String, signal: String, promise: Promise) = run(promise) {
+        val result = ProtectionRepository(SecureStore(context)).simulate(mode, signal)
+        // Simulations never pass through the real voice activation emitter.
+        result.toString()
     }
     @ReactMethod fun stopListening(promise: Promise) = run(promise) { SiService.stopAndWait(); true }
     @ReactMethod fun deleteProfile(promise: Promise) = run(promise) {

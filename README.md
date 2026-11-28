@@ -44,11 +44,11 @@ La variante **offline** incluye el paquete JavaScript y los modelos, sin permiso
 
 ## Uso
 
-La portada mínima de ChromaTap tiene un botón **Probar voz**. Los archivos visuales de `feat/design-proposal` están integrados; el juego completo todavía es el prototipo HTML, no se ha portado a Android.
+La portada es **Mis protecciones**, con interruptores independientes para voz, entorno doméstico y bicicleta, y acceso **Probar voz**. Los archivos visuales de `feat/design-proposal` están integrados; el juego completo todavía es el prototipo HTML, no se ha portado a Android.
 
 En la pantalla de prueba, el micrófono escucha continuamente, pero solo compara la identidad tras detectar **auxilio, ayuda o detente**. El icono se vuelve verde si coincide, rojo si no coincide y ámbar si es dudoso; vuelve a gris tras 3.5 segundos. Hablar sin la palabra clave no cambia el resultado. Para comparar dos personas, registrar únicamente a la primera y alternar «auxilio» con pausas, sin reemplazar el perfil entre intentos. Los resultados quedan en el historial con fecha.
 
-Con un perfil guardado, la app intenta iniciar la escucha al abrirse, y también al terminar el registro. La captura continúa al volver a la portada; detenerla sigue siendo posible desde la pantalla o la notificación. Durante el registro se usa el micrófono para las muestras en lugar de la escucha de protección. Android puede impedir o interrumpir el acceso; el indicador no garantiza disponibilidad permanente.
+Con un perfil guardado y Ayuda por voz activada en configuración, la app intenta iniciar la escucha al abrirse y al terminar el registro. Si voz está desactivada, guardar el perfil no inicia el micrófono. La captura continúa al volver a la portada; detenerla sigue siendo posible desde la pantalla o la notificación. Durante el registro se usa el micrófono para las muestras en lugar de la escucha de protección. Android puede impedir o interrumpir el acceso; el indicador no garantiza disponibilidad permanente.
 
 1. Abrir la app y aceptar el registro local y el permiso de micrófono.
 2. Grabar tres frases de seis segundos y seis repeticiones de «auxilio» de tres segundos: tres naturales y tres suaves. Repetir las muestras rechazadas.
@@ -83,3 +83,11 @@ Fuentes: [Vosk](https://alphacephei.com/vosk/models), [sherpa-onnx](https://k2-f
 ## Palabras de activación
 
 Se aceptan «auxilio», «ayuda» y «detente». Las tres usan el mismo perfil existente, sin volver a registrarlo. El registro guiado mantiene sus repeticiones de «auxilio»; la prueba y el historial muestran la palabra detectada. La coincidencia se verifica sobre la voz que pronunció esa palabra. Probar cada palabra por separado con ambas personas y calibrar antes de usar acciones reales.
+
+## Protecciones configurables
+
+La rama `feature/protection-modes` agrega Ayuda por voz (activada por defecto), Entorno doméstico y Bicicleta (desactivadas por defecto). Las dos últimas son únicamente simulaciones; no leen sensores ni clasifican sonidos. Es posible activar varias opciones a la vez.
+
+Las preferencias cifradas se conservan al reiniciar y al borrar o reemplazar el perfil. La pantalla distingue la preferencia de voz del estado real de escucha. Desactivar voz detiene el micrófono; su inicio automático y manual queda bloqueado hasta volver a activarla. La grabación voluntaria de muestras sigue disponible.
+
+Las pruebas simuladas indican Respondería o Ignorado: protección desactivada. Su historial independiente conserva hasta 50 resultados (10 visibles); nunca emiten `SiActivation` ni realizan acciones externas. La simulación por voz supone una palabra y un perfil compatibles sin usar el micrófono. Más detalles en [docs/tech/protection-modes.md](docs/tech/protection-modes.md).

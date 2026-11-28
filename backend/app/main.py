@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 import logging
 from typing import AsyncIterator
@@ -7,10 +8,14 @@ from typing import AsyncIterator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import audio, emergencies, health, iot, users, ws
+from app.api import audio, emergencies, health, iot, telegram, users, ws
 from app.config import settings
 from app.database import init_db
 from app.services.background import drain
+
+# Prevent httpx/httpcore INFO logs from printing Telegram Bot API URLs containing the bot token.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 @asynccontextmanager
@@ -44,6 +49,7 @@ def create_app() -> FastAPI:
     app.include_router(emergencies.router, prefix="/api/v1")
     app.include_router(audio.router, prefix="/api/v1")
     app.include_router(iot.router, prefix="/api/v1")
+    app.include_router(telegram.router, prefix="/api/v1")
     app.include_router(ws.router)
 
     return app

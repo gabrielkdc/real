@@ -154,6 +154,7 @@ Una vez confirmada la emergencia (y **nunca antes**):
 - `telemetry_points`: `id`, `emergency_id`, `lat`, `lng`, `accuracy_m`, `battery_pct`, `recorded_at`
 - `audio_chunks`: `id`, `emergency_id`, `seq`, `file_path`, `duration_ms`, `created_at`
 - `iot_zones`: `zone_id`, `exterior_lights_on` (bool), `community_siren_on` (bool), `updated_at`
+- `telegram_invites`: `code`, `owner_user_id`, `contact_name`, `max_uses`, `use_count`, `created_at`, `expires_at`, `last_used_at`
 
 ### 6.2 Endpoints REST (`FastAPI`)
 
@@ -162,6 +163,9 @@ Una vez confirmada la emergencia (y **nunca antes**):
 | `GET` | `/api/v1/health` | Healthcheck para Docker / DigitalOcean |
 | `POST` | `/api/v1/users/register` | Crea o actualiza dispositivo (`PROTECTED` o `GUARDIAN`) y zona |
 | `GET/POST/DELETE` | `/api/v1/users/{user_id}/contacts` | CRUD de contactos de confianza (teléfono / Telegram chat_id / Guardián) |
+| `POST` | `/api/v1/telegram/invites` | Genera Deep Link (`https://t.me/<bot>?start=inv_...`) para vincular contactos/jueces en 1 clic |
+| `POST` | `/api/v1/telegram/webhook` | Webhook de Telegram: procesa `/start inv_...`, guarda automáticamente el `chat_id` en `trusted_contacts` y confirma |
+| `POST` | `/api/v1/telegram/setup-webhook` | Registra automáticamente `${PUBLIC_BASE_URL}/api/v1/telegram/webhook` en la API de Telegram |
 | `POST` | `/api/v1/emergencies/trigger` | Dispara emergencia silenciosa; detona Telegram, WebSocket y IoT en paralelo |
 | `POST` | `/api/v1/emergencies/{id}/audio-chunks` | Recibe bloque `.m4a`/`.wav` de 2–3 s (`seq`, `duration_ms`) y lo difunde por WS |
 | `GET` | `/api/v1/emergencies/{id}/audio-chunks/{seq}` | Sirve el bloque de audio (protegido por `ephemeral_token` o auth) |

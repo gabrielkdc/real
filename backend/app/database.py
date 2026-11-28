@@ -81,11 +81,24 @@ CREATE TABLE IF NOT EXISTS iot_zones (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS telegram_invites (
+    code TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL,
+    contact_name TEXT,
+    max_uses INTEGER NOT NULL DEFAULT 10,
+    use_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    last_used_at TEXT,
+    FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_contacts_owner ON trusted_contacts(owner_user_id);
 CREATE INDEX IF NOT EXISTS idx_emergencies_status ON emergencies(status);
 CREATE INDEX IF NOT EXISTS idx_emergencies_token ON emergencies(ephemeral_token);
 CREATE INDEX IF NOT EXISTS idx_telemetry_emergency ON telemetry_points(emergency_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_audio_emergency ON audio_chunks(emergency_id, seq ASC);
+CREATE INDEX IF NOT EXISTS idx_telegram_invites_owner ON telegram_invites(owner_user_id);
 """
 
 

@@ -150,6 +150,32 @@ class IoTCommandRequest(BaseModel):
     emergency_id: str | None = None
 
 
+class TelegramInviteRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    victim_alias: str | None = None
+    contact_name: str | None = Field(default=None, max_length=120)
+    expires_in_hours: int = Field(default=24, ge=1, le=168)
+    max_uses: int = Field(default=10, ge=1, le=100)
+
+
+class TelegramInviteResponse(BaseModel):
+    code: str
+    user_id: str
+    bot_username: str
+    deep_link: str
+    max_uses: int
+    use_count: int = 0
+    created_at: str
+    expires_at: str
+
+
+class TelegramWebhookSetupResponse(BaseModel):
+    ok: bool
+    webhook_url: str
+    bot_username: str | None = None
+    description: str | None = None
+
+
 class AcknowledgeRequest(BaseModel):
     acknowledged_by: str | None = None
 

@@ -14,7 +14,8 @@ ARG NEXT_PUBLIC_WS_BASE_URL=""
 ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL \
     NEXT_PUBLIC_WS_BASE_URL=$NEXT_PUBLIC_WS_BASE_URL \
     NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# The repo has no public/ directory yet; the runner stage copies it.
+RUN npm run build && mkdir -p public
 
 FROM node:24-alpine AS runner
 WORKDIR /app

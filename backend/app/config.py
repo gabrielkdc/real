@@ -35,8 +35,14 @@ class Settings:
 
     # External alert channels
     telegram_bot_token: str = field(default_factory=lambda: os.getenv("TELEGRAM_BOT_TOKEN", "").strip())
+    telegram_bot_username: str = field(
+        default_factory=lambda: os.getenv("TELEGRAM_BOT_USERNAME", "").strip().lstrip("@")
+    )
     telegram_default_chat_id: str = field(
         default_factory=lambda: os.getenv("TELEGRAM_DEFAULT_CHAT_ID", "").strip()
+    )
+    telegram_webhook_secret: str = field(
+        default_factory=lambda: os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
     )
     twilio_account_sid: str = field(default_factory=lambda: os.getenv("TWILIO_ACCOUNT_SID", "").strip())
     twilio_auth_token: str = field(default_factory=lambda: os.getenv("TWILIO_AUTH_TOKEN", "").strip())

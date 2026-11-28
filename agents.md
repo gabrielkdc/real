@@ -29,5 +29,8 @@ Silent emergency detector for mobile (**React Native + Expo**), disguised as a c
 
 ## Quick References
 
+- Android voice test implementation: `App.tsx` (minimal entry), `src/VoiceLab.tsx` (enrollment and live microphone indicator). Identity feedback is evaluated only after detecting `auxilio`, `ayuda`, or `detente`. See [README.md](README.md) and [docs/validation.md](docs/validation.md).
+- Native voice enrollment design: [docs/ui/voice-profile.md](docs/ui/voice-profile.md).
 - Interactive UI prototype: [prototype/index.html](prototype/index.html)
 - React Native–ready design tokens: [prototype/design-tokens.json](prototype/design-tokens.json)
+- Project agent skills: `.agents/skills/react-native-design`, `.agents/skills/vercel-react-best-practices`

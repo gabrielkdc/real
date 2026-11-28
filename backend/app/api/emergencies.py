@@ -7,7 +7,7 @@ import uuid
 from fastapi import APIRouter, HTTPException, status
 
 from app.config import settings
-from app.database import db_session, utc_now_iso
+from app.database import db_session, payload_flag, utc_now_iso
 from app.schemas import (
     AcknowledgeRequest,
     AudioChunkMetadata,
@@ -197,7 +197,8 @@ async def trigger_emergency(payload: TriggerEmergencyRequest) -> TriggerEmergenc
             "trigger_type": payload.trigger_type,
             "coercion_detected": coercion,
             "confidence": payload.confidence,
-            "location": payload.location.model_dump() if payload.location else None,
+            # send_gps=false: the location must not reach WS clients or Telegram either.
+            "location": payload.location.model_dump() if payload.location and payload.payload_config.send_gps else None,
             "ephemeral_token": ephemeral_token,
             "iot_zone": zone_id,
             "live_url": live_url,
@@ -289,12 +290,18 @@ async def add_telemetry(
     recorded_at = payload.recorded_at or utc_now_iso()
 
     with db_session() as conn:
+        conn.execute("BEGIN IMMEDIATE")  # status check and insert in one write transaction (vs. resolve)
         emg = conn.execute(
-            "SELECT id, user_id, ephemeral_token, iot_zone_id FROM emergencies WHERE id = ?",
+            "SELECT id, user_id, ephemeral_token, iot_zone_id, status, payload_config_json"
+            " FROM emergencies WHERE id = ?",
             (emergency_id,),
         ).fetchone()
         if not emg:
             raise HTTPException(status_code=404, detail="Emergency not found")
+        if emg["status"] == "RESOLVED":
+            raise HTTPException(status_code=409, detail="Emergency already resolved")
+        if not payload_flag(emg, "send_gps"):
+            raise HTTPException(status_code=403, detail="GPS sharing is disabled for this emergency")
 
         cur = conn.execute(
             """

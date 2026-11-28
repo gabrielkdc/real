@@ -167,12 +167,17 @@ Una vez confirmada la emergencia (y **nunca antes**):
 | `POST` | `/api/v1/telegram/webhook` | Webhook de Telegram: procesa `/start inv_...`, guarda automáticamente el `chat_id` en `trusted_contacts` y confirma |
 | `POST` | `/api/v1/telegram/setup-webhook` | Registra automáticamente `${PUBLIC_BASE_URL}/api/v1/telegram/webhook` en la API de Telegram |
 | `POST` | `/api/v1/emergencies/trigger` | Dispara emergencia silenciosa; detona Telegram, WebSocket y IoT en paralelo |
+| `GET` | `/api/v1/emergencies/active` | Lista emergencias `ACTIVE` y `ACKNOWLEDGED` como `EmergencyDetail` (estado inicial del Panel Central tras recarga o reconexión) |
+| `GET` | `/api/v1/emergencies/live/{token}` | `EmergencyDetail` por `ephemeral_token` (vista pública `/live/[token]`) |
+| `GET` | `/api/v1/iot/{zone_id}` | Estado actual de luces y sirena de la zona |
 | `POST` | `/api/v1/emergencies/{id}/audio-chunks` | Recibe bloque `.m4a`/`.wav` de 2–3 s (`seq`, `duration_ms`) y lo difunde por WS |
 | `GET` | `/api/v1/emergencies/{id}/audio-chunks/{seq}` | Sirve el bloque de audio (protegido por `ephemeral_token` o auth) |
 | `POST` | `/api/v1/emergencies/{id}/telemetry` | Actualiza GPS (`lat`, `lng`, `accuracy_m`) y `battery_pct` cada 5 s |
 | `POST` | `/api/v1/emergencies/{id}/acknowledge` | Guardián / Central confirma que está atendiendo la emergencia |
 | `POST` | `/api/v1/emergencies/{id}/resolve` | Cierra emergencia. Si recibe `is_duress: true` (secuencia de coacción), responde `200 OK` simulado pero **NO cierra** la alerta y marca `coercion_detected = true` |
 | `POST` | `/api/v1/iot/{zone_id}/command` | Enciende/apaga luces exteriores y sirena comunitaria (WS + MQTT) |
+
+> Códigos de error de subida (`audio-chunks` y `telemetry`): `403` si `payload_config.send_audio` / `send_gps` es `false` (o el token del GET no coincide); `409` si la emergencia ya está `RESOLVED` (las de coacción siguen `ACTIVE`); `413` si el bloque supera `AUDIO_MAX_CHUNK_BYTES` o la emergencia supera `AUDIO_MAX_EMERGENCY_BYTES` (100 MB); `415` si la extensión no es de audio permitido; `507` si el disco libre es menor a `AUDIO_MIN_FREE_BYTES` (500 MB); `422` si `seq` está fuera de 1–100000.
 
 ### 6.3 Payloads JSON Canónicos
 
@@ -211,15 +216,45 @@ Una vez confirmada la emergencia (y **nunca antes**):
 
 > Valores válidos de `trigger_type`: `TACTILE_3_TAP`, `VOICE_KEYWORD`, `KINEMATIC_FALL`, `KINEMATIC_STRUGGLE`, `MULTIMODAL`, `COERCION_SEQUENCE`, `MANUAL_TEST`.
 
-#### Eventos WebSocket (`wss://<domain>/ws/monitor` y `wss://<domain>/ws/guardian/{user_id}`)
+#### `EmergencyDetail` (respuesta de `GET /active` —como arreglo—, `GET /live/{token}` y `POST /acknowledge`)
 ```json
-{ "event": "emergency.created", "data": { "emergency_id": "emg_101", "victim_alias": "María G.", "trigger_type": "TACTILE_3_TAP", "coercion_detected": false, "location": { "lat": 28.6353, "lng": -106.0889 }, "ephemeral_token": "tok_abc123", "iot_zone": "cuadra_chihuahua_01" } }
+{
+  "emergency_id": "emg_101",
+  "user_id": "usr_demo_01",
+  "victim_alias": "María G.",
+  "trigger_type": "TACTILE_3_TAP",
+  "status": "ACTIVE",
+  "coercion_detected": false,
+  "confidence": 0.95,
+  "ephemeral_token": "tok_abc123",
+  "iot_zone": "cuadra_chihuahua_01",
+  "iot_state": { "zone_id": "cuadra_chihuahua_01", "exterior_lights_on": true, "community_siren_on": true, "updated_at": "2026-11-28T22:10:01.000Z" },
+  "sensor_summary": { "sensitivity": "Media", "matched_keyword": null, "tactile_intervals_ms": [340, 365], "accel_rms": 6.8 },
+  "payload_config": { "send_gps": true, "send_audio": true },
+  "latest_location": { "id": 7, "emergency_id": "emg_101", "lat": 28.6354, "lng": -106.089, "accuracy_m": 10.0, "battery_pct": 77, "recorded_at": "2026-11-28T22:10:05.000Z" },
+  "telemetry": [ { "id": 7, "emergency_id": "emg_101", "lat": 28.6354, "lng": -106.089, "accuracy_m": 10.0, "battery_pct": 77, "recorded_at": "2026-11-28T22:10:05.000Z" } ],
+  "audio_chunks": [ { "seq": 1, "url": "/api/v1/emergencies/emg_101/audio-chunks/1?token=tok_abc123", "duration_ms": 2500, "created_at": "2026-11-28T22:10:03.000Z" } ],
+  "created_at": "2026-11-28T22:10:00.000Z",
+  "acknowledged_at": null,
+  "acknowledged_by": null,
+  "resolved_at": null
+}
+```
+
+> `POST /acknowledge` exige body JSON (`{ "acknowledged_by": "Central Vecinal" }`, campo opcional). `POST /resolve` recibe `{ "is_duress": false, "resolved_by": null, "turn_off_iot": true }` y responde `{ "ok": true, "emergency_id": "emg_101", "status": "RESOLVED", "message": "..." }`; con `is_duress: true` la respuesta es idéntica pero la alerta sigue activa.
+
+#### Eventos WebSocket (`wss://<domain>/ws/monitor`, `wss://<domain>/ws/guardian/{user_id}` y `wss://<domain>/ws/live/{token}`)
+```json
+{ "event": "emergency.created", "data": { "emergency_id": "emg_101", "victim_alias": "María G.", "trigger_type": "TACTILE_3_TAP", "coercion_detected": false, "confidence": 0.95, "location": { "lat": 28.6353, "lng": -106.0889, "accuracy_m": 10.0 }, "ephemeral_token": "tok_abc123", "iot_zone": "cuadra_chihuahua_01", "created_at": "2026-11-28T22:10:00.000Z" } }
+{ "event": "emergency.acknowledged", "data": { "emergency_id": "emg_101", "status": "ACKNOWLEDGED", "acknowledged_by": "Central Vecinal", "acknowledged_at": "2026-11-28T22:12:00.000Z" } }
 { "event": "emergency.audio_chunk", "data": { "emergency_id": "emg_101", "seq": 1, "url": "/api/v1/emergencies/emg_101/audio-chunks/1?token=tok_abc123", "duration_ms": 2500 } }
-{ "event": "emergency.telemetry", "data": { "emergency_id": "emg_101", "lat": 28.6354, "lng": -106.0890, "battery_pct": 77 } }
+{ "event": "emergency.telemetry", "data": { "emergency_id": "emg_101", "lat": 28.6354, "lng": -106.0890, "battery_pct": 77, "accuracy_m": 10.0, "recorded_at": "2026-11-28T22:10:05.000Z" } }
 { "event": "emergency.coercion", "data": { "emergency_id": "emg_101", "coercion_detected": true, "message": "Intento de cancelación bajo coacción detectado" } }
 { "event": "iot.updated", "data": { "zone_id": "cuadra_chihuahua_01", "exterior_lights_on": true, "community_siren_on": true } }
 { "event": "emergency.resolved", "data": { "emergency_id": "emg_101", "status": "RESOLVED" } }
 ```
+
+> `/ws/live/{token}` solo recibe los eventos `emergency.*` de esa emergencia (no `iot.updated`); si el token no existe el backend rechaza el handshake (el navegador solo ve un cierre `1006`), por lo que el cliente valida el token con `GET /emergencies/live/{token}` (404).
 
 > `emergency.resolved` se emite **solo** cuando la emergencia se cierra realmente. Con `is_duress: true` no se emite: el backend responde `200 OK` simulado, mantiene la emergencia `ACTIVE` y publica `emergency.coercion` (ver 6.2 y `docs/business/rules.md` §4).
 

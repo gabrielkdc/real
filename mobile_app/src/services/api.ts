@@ -231,3 +231,65 @@ export async function checkBackendHealth(
     return false;
   }
 }
+
+export async function acknowledgeEmergency(
+  baseUrl: string,
+  emergencyId: string,
+  guardianUserId: string,
+  fetchImpl: FetchLike = fetch
+): Promise<void> {
+  const url = `${normalizeBaseUrl(baseUrl)}/api/v1/emergencies/${encodeURIComponent(emergencyId)}/acknowledge`;
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guardian_user_id: guardianUserId }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Acknowledge failed with HTTP ${res.status}`);
+  }
+}
+
+export async function sendIotCommand(
+  baseUrl: string,
+  zoneId: string,
+  command: 'ACTIVATE' | 'DEACTIVATE',
+  emergencyId?: string,
+  fetchImpl: FetchLike = fetch
+): Promise<void> {
+  const url = `${normalizeBaseUrl(baseUrl)}/api/v1/iot/${encodeURIComponent(zoneId)}/command`;
+  const active = command === 'ACTIVATE';
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      command,
+      emergency_id: emergencyId ?? null,
+      exterior_lights_on: active,
+      community_siren_on: active,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`IoT command failed with HTTP ${res.status}`);
+  }
+}
+
+export function buildGuardianWsUrl(baseUrl: string, userId: string): string {
+  const normalized = normalizeBaseUrl(baseUrl);
+  const wsBase = normalized.startsWith('https://')
+    ? `wss://${normalized.slice('https://'.length)}`
+    : normalized.startsWith('http://')
+      ? `ws://${normalized.slice('http://'.length)}`
+      : `wss://${normalized}`;
+  return `${wsBase}/ws/guardian/${encodeURIComponent(userId)}`;
+}
+
+export function resolveAudioChunkUrl(baseUrl: string, chunkUrl: string): string {
+  if (chunkUrl.startsWith('http://') || chunkUrl.startsWith('https://')) {
+    return chunkUrl;
+  }
+  const normalized = normalizeBaseUrl(baseUrl);
+  const path = chunkUrl.startsWith('/') ? chunkUrl : `/${chunkUrl}`;
+  return `${normalized}${path}`;
+}

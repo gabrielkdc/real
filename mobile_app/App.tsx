@@ -3,11 +3,18 @@ import React, { useCallback, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PocketModeOverlay } from './src/components/PocketModeOverlay';
 import { useEmergencyPipeline } from './src/hooks/useEmergencyPipeline';
+import {
+  useGuardianSocket,
+  type GuardianActiveAlert,
+} from './src/hooks/useGuardianSocket';
 import { useKinematicSensors } from './src/hooks/useKinematicSensors';
 import { useVaultSecurity } from './src/hooks/useVaultSecurity';
+import { useVoiceKeywordDetector } from './src/hooks/useVoiceKeywordDetector';
 import { ChromaTapScreen } from './src/screens/ChromaTapScreen';
+import { GuardianViewerModal } from './src/screens/GuardianViewerModal';
 import { VaultScreen } from './src/screens/VaultScreen';
 import type { KinematicTriggerEvent } from './src/sensors/kinematicDsp';
+import { acknowledgeEmergency, sendIotCommand } from './src/services/api';
 import { useAppSettings } from './src/state/useAppSettings';
 import type { VaultMode } from './src/types/app';
 
@@ -25,6 +32,7 @@ export default function App() {
   const [vaultMode, setVaultMode] = useState<VaultMode>('closed');
   const [pocketModeActive, setPocketModeActive] = useState(false);
   const [stealthPulseCount, setStealthPulseCount] = useState(0);
+  const [guardianViewerVisible, setGuardianViewerVisible] = useState(false);
 
   const handleCloseVault = useCallback(() => {
     setVaultMode('closed');
@@ -50,6 +58,9 @@ export default function App() {
     pocketModeActive,
     onSilentPulse: handleSilentPulse,
   });
+
+  const isProtectedMode = settings.role === 'protected';
+  const isGuardianMode = settings.role === 'guardian';
 
   const handleKinematicTrigger = useCallback(
     (event: KinematicTriggerEvent) => {
@@ -81,13 +92,88 @@ export default function App() {
   );
 
   useKinematicSensors({
-    masterOn: settings.masterOn,
+    masterOn: isProtectedMode && settings.masterOn,
     sensitivity: settings.sensitivity,
     enableTactile3Tap: settings.tactile3TapOn,
     enableFall: settings.fallOn,
     enableStruggle: settings.struggleOn,
     onTrigger: handleKinematicTrigger,
   });
+
+  const handleVoiceKeywordMatched = useCallback(
+    (keyword: string) => {
+      void startEmergency({
+        triggerType: 'VOICE_KEYWORD',
+        confidence: 0.96,
+        coercionDetected: false,
+        matchedKeyword: keyword,
+      });
+    },
+    [startEmergency]
+  );
+
+  useVoiceKeywordDetector({
+    enabled: isProtectedMode && settings.masterOn && settings.voiceOn,
+    keywords: settings.keywords,
+    sensitivity: settings.sensitivity,
+    onKeywordMatched: handleVoiceKeywordMatched,
+  });
+
+  const handleGuardianAlertReceived = useCallback(
+    (_alert: GuardianActiveAlert) => {
+      if (settings.guardianAlertMode === 'direct') {
+        setGuardianViewerVisible(true);
+      } else {
+        handleSilentPulse();
+      }
+    },
+    [handleSilentPulse, settings.guardianAlertMode]
+  );
+
+  const {
+    connectionState: guardianWsState,
+    activeAlert: guardianAlert,
+    markAcknowledged,
+    setAlarmActive,
+  } = useGuardianSocket({
+    enabled: isGuardianMode,
+    backendUrl: settings.backendUrl,
+    userId: settings.userId,
+    onAlertReceived: handleGuardianAlertReceived,
+  });
+
+  const handleAcknowledgeGuardian = useCallback(
+    async (emergencyId: string) => {
+      try {
+        await acknowledgeEmergency(
+          settings.backendUrl,
+          emergencyId,
+          settings.userId
+        );
+      } catch {
+        // Optimistically reflect acknowledgement in UI during demo retries.
+      }
+      markAcknowledged();
+    },
+    [markAcknowledged, settings.backendUrl, settings.userId]
+  );
+
+  const handleToggleGuardianAlarm = useCallback(
+    async (zoneId: string, activate: boolean, emergencyId: string) => {
+      try {
+        await sendIotCommand(
+          settings.backendUrl,
+          zoneId,
+          activate ? 'ACTIVATE' : 'DEACTIVATE',
+          emergencyId
+        );
+      } catch {
+        // Keep local toggle responsive for demo fallback.
+      }
+      setAlarmActive(activate);
+    },
+    [setAlarmActive, settings.backendUrl]
+  );
 
   const handleOpenRealVault = useCallback(() => {
     setVaultMode('real');
@@ -115,8 +201,16 @@ export default function App() {
     setPocketModeActive(false);
   }, []);
 
+  const discreetGuardianNotice =
+    isGuardianMode &&
+    settings.guardianAlertMode === 'discreet' &&
+    guardianAlert !== null;
+
   const statusBarStyle =
-    pocketModeActive || vaultMode !== 'closed' || settings.facade === 'neonDark'
+    pocketModeActive ||
+    guardianViewerVisible ||
+    vaultMode !== 'closed' ||
+    settings.facade === 'neonDark'
       ? 'light'
       : 'dark';
 
@@ -129,6 +223,7 @@ export default function App() {
           masterOn={settings.masterOn}
           bestScore={settings.bestScore}
           stealthPulseCount={stealthPulseCount}
+          discreetGuardianNotice={discreetGuardianNotice}
           onChangeFacade={(facade) => updateSettings({ facade })}
           onUpdateBestScore={updateBestScore}
           onOpenRealVault={handleOpenRealVault}
@@ -140,6 +235,9 @@ export default function App() {
           settings={settings}
           activeEmergencyId={activeEmergencyId}
           chunksUploaded={chunksUploaded}
+          guardianWsState={guardianWsState}
+          guardianAlert={guardianAlert}
+          onOpenGuardianViewer={() => setGuardianViewerVisible(true)}
           onClose={handleCloseVault}
           onUpdateSettings={updateSettings}
           onAddKeyword={addKeyword}
@@ -151,6 +249,13 @@ export default function App() {
           onActivatePocketMode={handleActivatePocketMode}
         />
       )}
+      <GuardianViewerModal
+        visible={guardianViewerVisible}
+        alert={guardianAlert}
+        onClose={() => setGuardianViewerVisible(false)}
+        onAcknowledge={handleAcknowledgeGuardian}
+        onToggleAlarm={handleToggleGuardianAlarm}
+      />
       <PocketModeOverlay
         visible={pocketModeActive}
         onExit={handleExitPocketMode}

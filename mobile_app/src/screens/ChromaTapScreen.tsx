@@ -26,6 +26,7 @@ interface ChromaTapScreenProps {
   readonly masterOn: boolean;
   readonly bestScore: number;
   readonly stealthPulseCount: number;
+  readonly discreetGuardianNotice?: boolean;
   readonly onChangeFacade: (facade: GameFacadeThemeName) => void;
   readonly onUpdateBestScore: (score: number) => void;
   readonly onOpenRealVault: () => void;
@@ -37,6 +38,7 @@ export function ChromaTapScreen({
   masterOn,
   bestScore,
   stealthPulseCount,
+  discreetGuardianNotice = false,
   onChangeFacade,
   onUpdateBestScore,
   onOpenRealVault,
@@ -382,7 +384,9 @@ export function ChromaTapScreen({
           </Text>
         </Pressable>
         <Text style={[styles.footerText, { color: theme.textSecondary }]}>
-          Modo casual · Entrena tu memoria visual
+          {discreetGuardianNotice
+            ? 'Sincronización de perfil pendiente · Abre ajustes'
+            : 'Modo casual · Entrena tu memoria visual'}
         </Text>
       </View>
     </SafeAreaView>

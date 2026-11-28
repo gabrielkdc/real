@@ -58,6 +58,7 @@ class SiService : Service() {
         val manager = getSystemService(AudioManager::class.java)
         try {
             val store = SecureStore(this)
+            check(ProtectionRepository(store).config().voice) { "Ayuda por voz está desactivada" }
             val profile = store.profile() ?: error("Primero registra tu voz")
             engine = SiEngine(this)
             // Initialize both models before reporting that protection is listening.
@@ -115,7 +116,7 @@ class SiService : Service() {
                             .put("keyword", keyword)
                             .put("similarity", score?.toDouble() ?: JSONObject.NULL).put("reason", reason)
                             .put("experimental", true)
-                        if (!running) return@execute
+                        if (!running || !ProtectionRepository(store).config().voice) return@execute
                         store.log(event)
                         SiRuntime.lastResult = event
                         SiRuntime.lastVoice = event

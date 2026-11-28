@@ -16,12 +16,41 @@ import android.content.Intent
 
 @RunWith(AndroidJUnit4::class)
 class OfflineIntegrationTest {
+    @Test fun preferencesAndSimulationHistoryPersistSeparatelyFromTheVoiceProfile() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = SecureStore(context, "si-modes-test")
+        try {
+            val repository = ProtectionRepository(store)
+            repository.save(ProtectionConfig(voice = false, home = true, bicycle = true))
+            val before = SiRuntime.lastResult
+            assertEquals("ignored_disabled", repository.simulate("voice", "voice_keyword").getString("outcome"))
+            assertEquals("would_respond", repository.simulate("home", "scream").getString("outcome"))
+            repeat(55) { repository.simulate("bicycle", "fall") }
+            val reloaded = ProtectionRepository(SecureStore(context, "si-modes-test"))
+            assertEquals(ProtectionConfig(false, true, true), reloaded.config())
+            assertEquals(50, reloaded.history().length())
+            assertTrue(reloaded.history().getJSONObject(0).getBoolean("simulated"))
+            assertSame(before, SiRuntime.lastResult)
+            store.saveProfile(FloatArray(512) { if (it == 0) 1f else 0f })
+            store.deleteAll()
+            assertNull(store.profile())
+            assertTrue(reloaded.config().bicycle)
+            assertEquals(50, reloaded.history().length())
+        } finally {
+            store.deleteAll()
+            for (name in listOf("protection-settings", "mode-tests")) {
+                android.util.AtomicFile(java.io.File(context.noBackupFilesDir, "si-modes-test/$name")).delete()
+            }
+        }
+    }
     @Test fun microphoneServiceKeepsCapturingWhenActivityIsInBackground() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val store = SecureStore(context)
         // Never replace a real person's existing profile or evaluation history.
         assumeTrue(store.profile() == null && store.read("evaluations") == null)
+        val originalConfig = ProtectionRepository(store).config()
+        assumeTrue(originalConfig.voice)
         instrumentation.uiAutomation.executeShellCommand("pm grant ${context.packageName} android.permission.RECORD_AUDIO").close()
         instrumentation.uiAutomation.executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS").close()
         val profile = SiEngine(context).use { engine ->
@@ -42,10 +71,30 @@ class OfflineIntegrationTest {
                 Thread.sleep(2000)
                 assertEquals("listening", SiRuntime.state)
                 assertTrue(SiRuntime.audioSamplesCaptured > before)
+                // Exercise the same native method used by the configuration switch.
+                val latch = java.util.concurrent.CountDownLatch(1)
+                var failure: String? = null
+                val promise = java.lang.reflect.Proxy.newProxyInstance(
+                    com.facebook.react.bridge.Promise::class.java.classLoader,
+                    arrayOf(com.facebook.react.bridge.Promise::class.java)
+                ) { _, method, args ->
+                    if (method.name == "reject") failure = args?.joinToString()
+                    if (method.name == "resolve" || method.name == "reject") latch.countDown()
+                    null
+                } as com.facebook.react.bridge.Promise
+                val module = SiModule(checkNotNull(SiRuntime.react.get()))
+                try {
+                    module.setProtectionEnabled("voice", false, promise)
+                    assertTrue(latch.await(20, java.util.concurrent.TimeUnit.SECONDS))
+                    assertNull(failure)
+                    assertFalse(ProtectionRepository(store).config().voice)
+                    assertEquals("stopped", SiRuntime.state)
+                } finally { module.invalidate() }
             }
         } finally {
             SiService.stopAndWait()
             store.deleteAll()
+            ProtectionRepository(store).save(originalConfig)
         }
         assertEquals("stopped", SiRuntime.state)
     }

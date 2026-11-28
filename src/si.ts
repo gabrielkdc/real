@@ -9,6 +9,7 @@ export type Evaluation = {
   experimental: boolean;
 };
 export type SiStatus = {
+  protections?: ProtectionSettings;
   keywords?: string[];
   voice?: {timestamp: number; outcome: 'confirmed' | 'rejected' | 'doubtful' | 'silent'; similarity: number | null; keyword?: string} | null;
   state: 'stopped' | 'starting' | 'listening' | 'enrolling' | 'error';
@@ -19,6 +20,9 @@ export type SiStatus = {
   evaluations: Evaluation[];
 };
 interface SiNative {
+  getProtectionSettings(): Promise<string>;
+  setProtectionEnabled(mode: ProtectionMode, enabled: boolean): Promise<string>;
+  simulateProtectionEvent(mode: ProtectionMode, signal: SimulationSignal): Promise<string>;
   getStatus(): Promise<string>;
   beginEnrollment(consent: boolean): Promise<boolean>;
   captureSample(): Promise<number>;
@@ -30,6 +34,11 @@ interface SiNative {
   addListener(name: string): void;
   removeListeners(count: number): void;
 }
+export type ProtectionMode = 'voice' | 'home' | 'bicycle';
+export type SimulationSignal = 'voice_keyword' | 'scream' | 'impact' | 'fall';
+export type ProtectionSettings = {version: 1; voice: boolean; home: boolean; bicycle: boolean};
+export type SimulationResult = {timestamp: number; mode: ProtectionMode; signal: SimulationSignal; simulated: true; outcome: 'would_respond' | 'ignored_disabled'};
+export type ProtectionSnapshot = {settings: ProtectionSettings; simulations: SimulationResult[]};
 export const si = NativeModules.SiVoice as SiNative;
 export const events = new NativeEventEmitter(NativeModules.SiVoice);
 export const prompts = [

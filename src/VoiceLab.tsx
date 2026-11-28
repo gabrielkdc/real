@@ -57,6 +57,7 @@ export default function VoiceLab({onBack}: {onBack?: () => void}) {
       })},
     ]);
   const active = status.state === 'listening';
+  const voiceEnabled = status.protections?.voice !== false;
   const prompt = prompts[status.samples];
   const recent = active && voice && now - voice.timestamp < 3500 ? voice.outcome : 'silent';
   const micColor = recent === 'confirmed' ? '#22C55E' : recent === 'doubtful' ? '#F59E0B' : recent === 'rejected' ? '#EF4444' : '#94A3B8';
@@ -96,9 +97,9 @@ export default function VoiceLab({onBack}: {onBack?: () => void}) {
           <View style={styles.completeMark}><Text style={styles.check}>✓</Text></View>
           <Text style={styles.cardTitle}>Nueve muestras. Una sola voz.</Text>
           <Text style={styles.body}>Tu perfil está listo para guardarse. Después podrás probar «auxilio» con tu voz y con otra persona.</Text>
-          <Button disabled={busy} title={busy ? 'Guardando perfil…' : 'Guardar perfil y escuchar'} onPress={() => execute(async () => { await si.finishEnrollment(); await si.startListening(); })} />
+          <Button disabled={busy} title={busy ? 'Guardando perfil…' : voiceEnabled ? 'Guardar perfil y escuchar' : 'Guardar perfil'} onPress={() => execute(async () => { await si.finishEnrollment(); if (voiceEnabled) { await si.startListening(); } })} />
         </>}
-        <Button secondary disabled={busy} title="Cancelar registro" onPress={() => execute(async () => { await si.cancelEnrollment(); if (status.hasProfile) { await si.startListening(); } })} />
+        <Button secondary disabled={busy} title="Cancelar registro" onPress={() => execute(async () => { await si.cancelEnrollment(); if (status.hasProfile && voiceEnabled) { await si.startListening(); } })} />
       </View> : !status.hasProfile ? <View style={styles.card}>
         <View style={styles.heroMark}><WaveMark /></View>
         <Text style={styles.cardTitle}>Un minuto para conocerte.</Text>
@@ -121,7 +122,7 @@ export default function VoiceLab({onBack}: {onBack?: () => void}) {
           <View style={styles.keywords}>{(status.keywords ?? ['auxilio', 'ayuda', 'detente']).map(word => <View key={word} style={styles.keyword}><Text style={styles.keywordText}>{word}</Text></View>)}</View>
           {recent !== 'silent' && voice?.keyword ? <Text style={styles.detected}>Palabra detectada: «{voice.keyword}»</Text> : null}
           <Text style={styles.bodyCenter}>{active ? 'Di cualquiera de estas palabras y deja una pausa. Solo entonces comparamos la voz.' : status.state === 'starting' ? 'Preparando el micrófono. Espera un momento.' : 'Activa el micrófono para comenzar la prueba.'}</Text>
-          <Button disabled={busy || status.state === 'starting'} title={active ? 'Detener escucha' : 'Activar escucha'} onPress={() => execute(async () => { if (active) { await si.stopListening(); } else { await microphonePermission(); await si.startListening(); } })} />
+          <Button disabled={!voiceEnabled || busy || status.state === 'starting'} title={!voiceEnabled ? 'Voz desactivada en Mis protecciones' : active ? 'Detener escucha' : 'Activar escucha'} onPress={() => execute(async () => { if (active) { await si.stopListening(); } else { await microphonePermission(); await si.startListening(); } })} />
           <View style={styles.legend}>{[['#22C55E', 'Coincide'], ['#EF4444', 'Otra voz'], ['#F59E0B', 'Dudosa']].map(([color, label]) => <View key={label} style={styles.legendItem}><View style={[styles.legendDot, {backgroundColor: color}]} /><Text style={styles.muted}>{label}</Text></View>)}</View>
         </View>
         <View style={styles.tip}><Text style={styles.tipTitle}>¿Lo probamos entre dos?</Text><Text style={styles.muted}>Conserva tu perfil y túrnense diciendo la misma palabra clave. No vuelvas a registrar la voz al cambiar de persona.</Text></View>

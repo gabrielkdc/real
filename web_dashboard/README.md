@@ -1,6 +1,8 @@
 # web_dashboard — Central Vecinal
 
-Next.js (App Router) panel that monitors emergencies in real time over the backend WebSocket (`/ws/monitor`).
+Next.js (App Router) panel that monitors emergencies in real time over the backend WebSocket (`/ws/monitor`):
+emergency feed, live GPS map (Leaflet + OpenStreetMap tiles) and the ambient audio queue for the selected
+emergency. It also serves the public `/live/[token]` page opened from the Telegram link.
 Contracts live in [docs/tech/SDD.md](../docs/tech/SDD.md) Section 6 and are mirrored in
 `src/features/emergencies/model/contracts.ts`.
 
@@ -17,7 +19,7 @@ Contracts live in [docs/tech/SDD.md](../docs/tech/SDD.md) Section 6 and are mirr
 
    ```dotenv
    NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
-   NEXT_PUBLIC_MONITOR_WS_URL=ws://localhost:8000/ws/monitor
+   NEXT_PUBLIC_WS_BASE_URL=ws://localhost:8000
    ```
 
 3. Start the dashboard:
@@ -42,6 +44,10 @@ curl -X POST http://localhost:8000/api/v1/emergencies/<emergency_id>/resolve \
   -H "Content-Type: application/json" -d '{"is_duress":true}'
 ```
 
+Open the public live view with the `ephemeral_token` returned by the trigger: `http://localhost:3000/live/<token>`.
+Audio chunks play back to back in `seq` order starting at the newest one; if the browser blocks autoplay, a
+"Toca para escuchar" button appears.
+
 In production leave both `NEXT_PUBLIC_*` values empty: Caddy serves `/api/*` and `/ws/*` on the same origin.
 
 ## Scripts
@@ -50,7 +56,7 @@ In production leave both `NEXT_PUBLIC_*` values empty: Caddy serves `/api/*` and
 | --- | --- |
 | `npm run dev` | Development server |
 | `npm test` | Unit tests (Vitest); the backend contract test is skipped |
-| `npm run test:contract` | Contract test against a running backend (`NEXT_PUBLIC_API_BASE_URL=http://localhost:8000 npm run test:contract`) |
+| `npm run test:contract` | Contract tests against a running backend (`NEXT_PUBLIC_API_BASE_URL=http://localhost:8000 npm run test:contract`) |
 | `npm run lint` | ESLint |
 | `npm run build` | Production build (`output: "standalone"`) |
 
@@ -64,6 +70,9 @@ In production leave both `NEXT_PUBLIC_*` values empty: Caddy serves `/api/*` and
 src/features/emergencies/
 ├── model/        # contracts, pure reducer, detail mapper, event parser, labels (unit-tested)
 ├── api/          # REST client, URL resolution, backend contract test
-├── hooks/        # monitor WebSocket with reconnect backoff
-└── components/   # CentralDashboard container + presentational pieces
+├── hooks/        # event WebSocket (/ws/monitor, /ws/live/{token}) with reconnect backoff
+└── components/   # CentralDashboard container, feed, selected emergency panel
+src/features/live/
+├── model/        # audio queue ordering, single-emergency live reducer (unit-tested)
+└── components/   # LiveMap (Leaflet, client-only), LiveAudioQueuePlayer, /live/[token] page
 ```

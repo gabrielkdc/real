@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useReducer, useState } from "react";
+import { useCallback, useReducer, useRef, useState } from "react";
 import {
   acknowledgeEmergency,
   fetchActiveEmergencies,
   resolveEmergency,
 } from "../api/emergencies-api";
-import { useMonitorSocket } from "../hooks/use-monitor-socket";
+import { useEventSocket } from "../hooks/use-event-socket";
+import type { MonitorEvent } from "../model/contracts";
 import {
   emergenciesReducer,
   initialEmergenciesState,
@@ -18,12 +19,24 @@ import { CoercionBanner } from "./coercion-banner";
 import { DashboardHeader } from "./dashboard-header";
 import type { EmergencyAction } from "./emergency-card";
 import { EmergencyFeed } from "./emergency-feed";
+import { SelectedEmergencyPanel, type MonitorSubscribe } from "./selected-emergency-panel";
 
 /** Container: owns emergency state, the monitor WebSocket and the REST actions. */
 export function CentralDashboard() {
   const [state, dispatch] = useReducer(emergenciesReducer, initialEmergenciesState);
   const [pendingActions, setPendingActions] = useState<Record<string, EmergencyAction>>({});
   const [error, setError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [connectionEpoch, setConnectionEpoch] = useState(0);
+  const listenersRef = useRef(new Set<(message: MonitorEvent) => void>());
+
+  const subscribe = useCallback<MonitorSubscribe>((listener) => {
+    const listeners = listenersRef.current;
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
 
   const resync = useCallback(async () => {
     const requestedAt = Date.now();
@@ -42,9 +55,15 @@ export function CentralDashboard() {
 
   // onOpen fires on the first connection and on every reconnection, so the initial
   // GET /emergencies/active and the post-outage resync share one path.
-  const socketStatus = useMonitorSocket({
-    onEvent: (message) => dispatch({ type: "event", message, at: Date.now() }),
-    onOpen: () => void resync(),
+  const socketStatus = useEventSocket("/ws/monitor", {
+    onEvent: (message) => {
+      dispatch({ type: "event", message, at: Date.now() });
+      for (const listener of listenersRef.current) listener(message);
+    },
+    onOpen: () => {
+      setConnectionEpoch((epoch) => epoch + 1);
+      void resync();
+    },
   });
 
   const handleAction = useCallback(async (id: string, action: EmergencyAction) => {
@@ -77,6 +96,9 @@ export function CentralDashboard() {
   const coercedVictims = emergencies
     .filter((e) => e.coercion_detected)
     .map((e) => e.victim_alias);
+  // Follow the user's pick while it is still open; otherwise show the most urgent emergency.
+  const activeId =
+    selectedId && state.byId[selectedId] ? selectedId : (emergencies[0]?.emergency_id ?? null);
 
   return (
     <div className="flex h-dvh flex-col bg-bg text-ink">
@@ -92,16 +114,23 @@ export function CentralDashboard() {
         <aside className="flex w-full max-w-md min-h-0 flex-col border-r border-line bg-surface">
           <EmergencyFeed
             emergencies={emergencies}
+            selectedId={activeId}
             pendingActions={pendingActions}
+            onSelect={setSelectedId}
             onAction={handleAction}
           />
         </aside>
-        <main className="flex flex-1 items-center justify-center p-6">
-          <p className="text-sm text-muted">
-            {emergencies.length > 0
-              ? "Mapa GPS y audio en vivo se mostrarán aquí."
-              : "Esperando alertas de la comunidad…"}
-          </p>
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
+          {activeId ? (
+            <SelectedEmergencyPanel
+              key={activeId}
+              emergencyId={activeId}
+              connectionEpoch={connectionEpoch}
+              subscribe={subscribe}
+            />
+          ) : (
+            <p className="m-auto text-sm text-muted">Esperando alertas de la comunidad…</p>
+          )}
         </main>
       </div>
     </div>

@@ -3,11 +3,19 @@ import { EmergencyCard, type EmergencyAction } from "./emergency-card";
 
 interface EmergencyFeedProps {
   emergencies: TrackedEmergency[];
+  selectedId: string | null;
   pendingActions: Record<string, EmergencyAction>;
+  onSelect: (id: string) => void;
   onAction: (id: string, action: EmergencyAction) => void;
 }
 
-export function EmergencyFeed({ emergencies, pendingActions, onAction }: EmergencyFeedProps) {
+export function EmergencyFeed({
+  emergencies,
+  selectedId,
+  pendingActions,
+  onSelect,
+  onAction,
+}: EmergencyFeedProps) {
   return (
     <section aria-label="Emergencias en tiempo real" className="flex min-h-0 flex-col">
       <h2 className="px-4 pt-4 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">
@@ -21,6 +29,8 @@ export function EmergencyFeed({ emergencies, pendingActions, onAction }: Emergen
             <li key={emergency.emergency_id}>
               <EmergencyCard
                 emergency={emergency}
+                selected={emergency.emergency_id === selectedId}
+                onSelect={onSelect}
                 pendingAction={pendingActions[emergency.emergency_id] ?? null}
                 onAction={onAction}
               />

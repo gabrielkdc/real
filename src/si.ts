@@ -11,7 +11,7 @@ export type Evaluation = {
 export type SiStatus = {
   protections?: ProtectionSettings;
   keywords?: string[];
-  voice?: {timestamp: number; outcome: 'confirmed' | 'rejected' | 'doubtful' | 'silent'; similarity: number | null; keyword?: string} | null;
+  voice?: {timestamp: number; outcome: 'confirmed' | 'rejected' | 'doubtful' | 'silent'; similarity: number | null; keyword?: string; reason?: string} | null;
   state: 'stopped' | 'starting' | 'listening' | 'enrolling' | 'error';
   message: string;
   hasProfile: boolean;

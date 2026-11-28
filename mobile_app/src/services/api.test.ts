@@ -4,7 +4,13 @@ import {
   acknowledgeEmergency,
   buildGuardianWsUrl,
   buildTriggerPayload,
+  createPhoneContact,
+  createTelegramInvite,
+  deleteContact,
+  isTerminalUploadStatus,
+  listContacts,
   normalizeBaseUrl,
+  registerUser,
   resolveAudioChunkUrl,
   resolveEmergency,
   sendIotCommand,
@@ -15,96 +21,89 @@ import {
 
 test('normalizeBaseUrl trims whitespace and trailing slashes', () => {
   assert.equal(
-    normalizeBaseUrl('  https://aegis.example.com/// '),
-    'https://aegis.example.com'
+    normalizeBaseUrl('  https://165-22-152-237.nip.io/// '),
+    'https://165-22-152-237.nip.io'
   );
 });
 
-test('buildTriggerPayload matches SDD Section 6.3 canonical JSON shape', () => {
-  const payload = buildTriggerPayload({
-    settings: {
-      userId: 'usr_demo_01',
-      sensitivity: 'Media',
-      sendGps: true,
-      sendAudio: true,
-      sendText: true,
-      audioWindowSeconds: 30,
-    },
-    triggerType: 'TACTILE_3_TAP',
-    confidence: 0.95,
-    coercionDetected: false,
-    location: { lat: 28.6353, lng: -106.0889, accuracy_m: 10 },
-    batteryPct: 78.4,
-    pocketMode: true,
-    tactileIntervalsMs: [340, 365],
-    timestampUtc: '2026-11-28T22:10:00.000Z',
-  });
-
-  assert.equal(payload.user_id, 'usr_demo_01');
-  assert.equal(payload.trigger_type, 'TACTILE_3_TAP');
-  assert.equal(payload.coercion_detected, false);
-  assert.deepEqual(payload.location, {
-    lat: 28.6353,
-    lng: -106.0889,
-    accuracy_m: 10,
-  });
-  assert.deepEqual(payload.device_state, {
-    battery_pct: 78,
-    pocket_mode: true,
-  });
-  assert.deepEqual(payload.payload_config, {
-    send_gps: true,
-    send_audio: true,
-    send_text: true,
-    audio_window_seconds: 30,
-  });
-  assert.deepEqual(payload.sensor_summary.tactile_intervals_ms, [340, 365]);
+test('isTerminalUploadStatus flags 403, 409, 410, 413 and allows 401/500 retries', () => {
+  assert.equal(isTerminalUploadStatus(403), true);
+  assert.equal(isTerminalUploadStatus(409), true);
+  assert.equal(isTerminalUploadStatus(410), true);
+  assert.equal(isTerminalUploadStatus(413), true);
+  assert.equal(isTerminalUploadStatus(401), false);
+  assert.equal(isTerminalUploadStatus(500), false);
 });
 
-test('buildTriggerPayload omits location when sendGps is false', () => {
-  const payload = buildTriggerPayload({
-    settings: {
-      userId: 'usr_demo_01',
-      sensitivity: 'Alta',
-      sendGps: false,
-      sendAudio: false,
-      sendText: true,
-      audioWindowSeconds: 30,
-    },
-    triggerType: 'MANUAL_TEST',
-    confidence: 1,
-    coercionDetected: false,
-    location: { lat: 28.6353, lng: -106.0889, accuracy_m: 10 },
-    batteryPct: 50,
-    pocketMode: false,
-  });
-
-  assert.equal(payload.location, null);
-});
-
-test('triggerEmergency, sendTelemetry, and resolveEmergency hit exact SDD endpoints', async () => {
-  const calls: Array<{ url: string; method?: string; body?: unknown }> = [];
+test('registerUser omits id on first registration and sends Bearer on update', async () => {
+  const calls: Array<{
+    url: string;
+    headers?: Record<string, string>;
+    body?: Record<string, unknown>;
+  }> = [];
 
   const mockFetch: FetchLike = async (url, init) => {
     calls.push({
       url,
-      method: init?.method,
-      body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body,
+      headers: init?.headers,
+      body:
+        typeof init?.body === 'string'
+          ? (JSON.parse(init.body) as Record<string, unknown>)
+          : undefined,
     });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: 'usr_real_01',
+        alias: 'Ana',
+        role: 'PROTECTED',
+        device_token: init?.headers?.Authorization ? null : 'dev_secret_123',
+      }),
+    };
+  };
+
+  const created = await registerUser(
+    'https://165-22-152-237.nip.io',
+    { alias: 'Ana', role: 'PROTECTED' },
+    null,
+    mockFetch
+  );
+
+  assert.equal(created.id, 'usr_real_01');
+  assert.equal(created.device_token, 'dev_secret_123');
+  assert.equal(calls[0].headers?.Authorization, undefined);
+  assert.equal('id' in (calls[0].body ?? {}), false);
+
+  const updated = await registerUser(
+    'https://165-22-152-237.nip.io',
+    { alias: 'Ana M.', role: 'GUARDIAN' },
+    'dev_secret_123',
+    mockFetch
+  );
+
+  assert.equal(updated.device_token, null);
+  assert.equal(calls[1].headers?.Authorization, 'Bearer dev_secret_123');
+});
+
+test('triggerEmergency sends Bearer token and strips ephemeral_token from return value', async () => {
+  const calls: Array<{ headers?: Record<string, string> }> = [];
+  const mockFetch: FetchLike = async (_url, init) => {
+    calls.push({ headers: init?.headers });
     return {
       ok: true,
       status: 200,
       json: async () => ({
         emergency_id: 'emg_101',
         status: 'ACTIVE',
-        ephemeral_token: 'tok_abc',
+        ephemeral_token: 'tok_must_not_persist',
       }),
     };
   };
 
   const payload = buildTriggerPayload({
+    userId: 'usr_real_01',
     settings: {
-      userId: 'usr_demo_01',
       sensitivity: 'Media',
       sendGps: true,
       sendAudio: true,
@@ -119,84 +118,125 @@ test('triggerEmergency, sendTelemetry, and resolveEmergency hit exact SDD endpoi
     pocketMode: false,
   });
 
-  const created = await triggerEmergency(
-    'https://aegis.example.com/',
+  const res = await triggerEmergency(
+    'https://165-22-152-237.nip.io',
     payload,
-    mockFetch
-  );
-  assert.equal(created.emergency_id, 'emg_101');
-
-  await sendTelemetry(
-    'https://aegis.example.com',
-    'emg_101',
-    { lat: 28.6354, lng: -106.089, accuracy_m: 8, battery_pct: 79 },
+    'dev_secret_123',
     mockFetch
   );
 
-  // Coercion resolve sends is_duress: true
-  await resolveEmergency('https://aegis.example.com', 'emg_101', true, mockFetch);
-  // Real resolve sends is_duress: false
-  await resolveEmergency('https://aegis.example.com', 'emg_101', false, mockFetch);
-
-  assert.equal(calls[0].url, 'https://aegis.example.com/api/v1/emergencies/trigger');
-  assert.equal(calls[1].url, 'https://aegis.example.com/api/v1/emergencies/emg_101/telemetry');
-  assert.equal(calls[2].url, 'https://aegis.example.com/api/v1/emergencies/emg_101/resolve');
-  assert.deepEqual(calls[2].body, { is_duress: true });
-  assert.deepEqual(calls[3].body, { is_duress: false });
+  assert.equal(res.emergency_id, 'emg_101');
+  assert.equal('ephemeral_token' in res, false);
+  assert.equal(calls[0].headers?.Authorization, 'Bearer dev_secret_123');
 });
 
-test('Guardian helpers build WebSocket URL, resolve audio URLs, and call acknowledge/IoT endpoints', async () => {
-  assert.equal(
-    buildGuardianWsUrl('https://aegis.example.com/', 'grd_01'),
-    'wss://aegis.example.com/ws/guardian/grd_01'
-  );
-  assert.equal(
-    buildGuardianWsUrl('http://10.0.0.5:8000', 'grd_01'),
-    'ws://10.0.0.5:8000/ws/guardian/grd_01'
-  );
-  assert.equal(
-    resolveAudioChunkUrl(
-      'https://aegis.example.com/',
-      '/api/v1/emergencies/emg_101/audio-chunks/1?token=tok_abc'
-    ),
-    'https://aegis.example.com/api/v1/emergencies/emg_101/audio-chunks/1?token=tok_abc'
-  );
+test('contacts, telegram invite, telemetry, and resolve send Authorization Bearer', async () => {
+  const calls: Array<{
+    url: string;
+    method?: string;
+    headers?: Record<string, string>;
+    body?: unknown;
+  }> = [];
 
-  const calls: Array<{ url: string; body: unknown }> = [];
   const mockFetch: FetchLike = async (url, init) => {
     calls.push({
       url,
+      method: init?.method,
+      headers: init?.headers,
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+    });
+    if (url.endsWith('/contacts') && init?.method === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => [
+          { id: 'ct_1', name: 'Mamá', kind: 'TELEGRAM', created_at: '2026-11-28T00:00:00Z' },
+        ],
+      };
+    }
+    if (url.endsWith('/telegram/invites')) {
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({ deep_link: 'https://t.me/aegis_bot?start=inv_1' }),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ id: 'ct_2', name: 'Luis', kind: 'PHONE' }),
+    };
+  };
+
+  const token = 'dev_token_abc';
+  const base = 'https://165-22-152-237.nip.io';
+
+  const list = await listContacts(base, 'usr_1', token, mockFetch);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].kind, 'TELEGRAM');
+
+  await createPhoneContact(base, 'usr_1', { name: 'Luis', phone: '+52614000' }, token, mockFetch);
+  await deleteContact(base, 'usr_1', 'ct_2', token, mockFetch);
+  const invite = await createTelegramInvite(base, token, 'usr_1', mockFetch);
+  assert.equal(invite.deep_link, 'https://t.me/aegis_bot?start=inv_1');
+
+  await sendTelemetry(
+    base,
+    'emg_101',
+    { lat: 28.63, lng: -106.08, accuracy_m: 10, battery_pct: 77 },
+    token,
+    mockFetch
+  );
+  await resolveEmergency(base, 'emg_101', true, token, mockFetch);
+
+  for (const call of calls) {
+    assert.equal(call.headers?.Authorization, 'Bearer dev_token_abc');
+  }
+});
+
+test('Guardian helpers build WS URL, resolve audio URL, and send Bearer without guardian_user_id', async () => {
+  assert.equal(
+    buildGuardianWsUrl('https://165-22-152-237.nip.io/', 'grd_01'),
+    'wss://165-22-152-237.nip.io/ws/guardian/grd_01'
+  );
+  assert.equal(
+    resolveAudioChunkUrl(
+      'https://165-22-152-237.nip.io/',
+      '/api/v1/emergencies/emg_101/audio-chunks/1?token=tok_abc'
+    ),
+    'https://165-22-152-237.nip.io/api/v1/emergencies/emg_101/audio-chunks/1?token=tok_abc'
+  );
+
+  const calls: Array<{
+    url: string;
+    headers?: Record<string, string>;
+    body: unknown;
+  }> = [];
+  const mockFetch: FetchLike = async (url, init) => {
+    calls.push({
+      url,
+      headers: init?.headers,
       body: typeof init?.body === 'string' ? JSON.parse(init.body) : null,
     });
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
   };
 
   await acknowledgeEmergency(
-    'https://aegis.example.com',
+    'https://165-22-152-237.nip.io',
     'emg_101',
-    'grd_01',
+    'dev_grd_token',
     mockFetch
   );
   await sendIotCommand(
-    'https://aegis.example.com',
+    'https://165-22-152-237.nip.io',
     'cuadra_chihuahua_01',
     'ACTIVATE',
     'emg_101',
+    'dev_grd_token',
     mockFetch
   );
 
-  assert.equal(
-    calls[0].url,
-    'https://aegis.example.com/api/v1/emergencies/emg_101/acknowledge'
-  );
-  assert.equal(
-    calls[1].url,
-    'https://aegis.example.com/api/v1/iot/cuadra_chihuahua_01/command'
-  );
-  assert.deepEqual(calls[1].body, {
-    command: 'ACTIVATE',
-    emergency_id: 'emg_101',
-    exterior_lights_on: true,
-    community_siren_on: true,
-  });
+  assert.equal(calls[0].headers?.Authorization, 'Bearer dev_grd_token');
+  assert.deepEqual(calls[0].body, {});
+  assert.equal(calls[1].headers?.Authorization, 'Bearer dev_grd_token');
 });

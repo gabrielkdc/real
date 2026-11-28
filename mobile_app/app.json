@@ -53,7 +53,8 @@
           "microphonePermission": "ChromaTap usa reconocimiento de voz local para accesibilidad.",
           "speechRecognitionPermission": "ChromaTap usa comandos de voz locales en el dispositivo."
         }
-      ]
+      ],
+      "expo-secure-store"
     ]
   }
 }

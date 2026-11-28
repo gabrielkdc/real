@@ -2,11 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 import {
   DEFAULT_APP_SETTINGS,
+  DEFAULT_BACKEND_URL,
   type AppSettings,
-  type EmergencyContact,
 } from '../types/app';
 
-const STORAGE_KEY = '@chromatap/settings/v1';
+const STORAGE_KEY = '@chromatap/settings/v2';
 
 export function useAppSettings() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
@@ -20,15 +20,20 @@ export function useAppSettings() {
           return;
         }
         const parsed = JSON.parse(raw) as Partial<AppSettings>;
+        const backendUrl =
+          typeof parsed.backendUrl === 'string' &&
+          parsed.backendUrl.trim() &&
+          parsed.backendUrl.trim() !== 'https://aegis.example.com'
+            ? parsed.backendUrl
+            : DEFAULT_BACKEND_URL;
+
         setSettings((prev) => ({
           ...prev,
           ...parsed,
+          backendUrl,
           keywords: Array.isArray(parsed.keywords)
             ? parsed.keywords
             : prev.keywords,
-          contacts: Array.isArray(parsed.contacts)
-            ? parsed.contacts
-            : prev.contacts,
         }));
       })
       .catch(() => {
@@ -101,46 +106,6 @@ export function useAppSettings() {
     [persist]
   );
 
-  const addContact = useCallback(
-    (contact: Omit<EmergencyContact, 'id'>) => {
-      const name = contact.name.trim();
-      const phone = contact.phone.trim();
-      if (!name || !phone) {
-        return false;
-      }
-      const newContact: EmergencyContact = {
-        id: `c-${Date.now()}`,
-        name,
-        phone,
-        telegramChatId: contact.telegramChatId?.trim() || undefined,
-      };
-      setSettings((prev) => {
-        const next: AppSettings = {
-          ...prev,
-          contacts: [...prev.contacts, newContact],
-        };
-        persist(next);
-        return next;
-      });
-      return true;
-    },
-    [persist]
-  );
-
-  const removeContact = useCallback(
-    (id: string) => {
-      setSettings((prev) => {
-        const next: AppSettings = {
-          ...prev,
-          contacts: prev.contacts.filter((item) => item.id !== id),
-        };
-        persist(next);
-        return next;
-      });
-    },
-    [persist]
-  );
-
   const updateBestScore = useCallback(
     (score: number) => {
       setSettings((prev) => {
@@ -161,8 +126,6 @@ export function useAppSettings() {
     updateSettings,
     addKeyword,
     removeKeyword,
-    addContact,
-    removeContact,
     updateBestScore,
   };
 }

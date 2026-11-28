@@ -5,6 +5,8 @@ export type EmergencyAction = "acknowledge" | "resolve";
 
 interface EmergencyCardProps {
   emergency: TrackedEmergency;
+  selected: boolean;
+  onSelect: (id: string) => void;
   pendingAction: EmergencyAction | null;
   onAction: (id: string, action: EmergencyAction) => void;
 }
@@ -14,7 +16,13 @@ const timeFormatter = new Intl.DateTimeFormat("es-MX", { hour: "2-digit", minute
 const formatPercent = (value: number | null, scale = 1) =>
   value === null ? "—" : `${Math.round(value * scale)}%`;
 
-export function EmergencyCard({ emergency, pendingAction, onAction }: EmergencyCardProps) {
+export function EmergencyCard({
+  emergency,
+  selected,
+  onSelect,
+  pendingAction,
+  onAction,
+}: EmergencyCardProps) {
   const {
     emergency_id: id,
     victim_alias,
@@ -32,12 +40,21 @@ export function EmergencyCard({ emergency, pendingAction, onAction }: EmergencyC
     <article
       aria-label={`Emergencia de ${victim_alias}`}
       className={`rounded-xl border bg-elevated p-4 ${
-        coercion_detected ? "border-danger ring-2 ring-danger/60" : "border-line"
+        coercion_detected ? "border-danger ring-2 ring-danger/60" : selected ? "border-accent" : "border-line"
       }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="truncate text-[17px] font-semibold text-ink">{victim_alias}</h2>
+          <h2 className="truncate text-[17px] font-semibold text-ink">
+            <button
+              type="button"
+              onClick={() => onSelect(id)}
+              aria-current={selected ? "true" : undefined}
+              className="truncate text-left hover:underline"
+            >
+              {victim_alias}
+            </button>
+          </h2>
           <p className="text-xs text-muted">
             {timeFormatter.format(new Date(created_at))} · {id}
           </p>

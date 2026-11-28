@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState } from "react";
-import { MONITOR_WS_URL, resolveMonitorSocketUrl } from "../api/endpoints";
+import { WS_BASE_URL, resolveSocketUrl } from "../api/endpoints";
 import type { MonitorEvent } from "../model/contracts";
 import { parseMonitorEvent } from "../model/parse-monitor-event";
 
@@ -10,20 +10,27 @@ export type SocketStatus = "CONNECTING" | "ONLINE" | "RECONNECTING";
 const MIN_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 10_000;
 
-interface MonitorSocketHandlers {
+interface EventSocketHandlers {
   onEvent: (message: MonitorEvent) => void;
   /** Runs on every successful (re)connection; used to resync state missed while offline. */
   onOpen: () => void;
 }
 
-/** Keeps a WebSocket to /ws/monitor open, reconnecting with capped exponential backoff. */
-export function useMonitorSocket({ onEvent, onOpen }: MonitorSocketHandlers): SocketStatus {
+/**
+ * Keeps a WebSocket to a backend event channel (`/ws/monitor`, `/ws/live/{token}`) open,
+ * reconnecting with capped exponential backoff. Pass `null` to stay disconnected.
+ */
+export function useEventSocket(
+  path: string | null,
+  { onEvent, onOpen }: EventSocketHandlers,
+): SocketStatus {
   const [status, setStatus] = useState<SocketStatus>("CONNECTING");
   const handleEvent = useEffectEvent(onEvent);
   const handleOpen = useEffectEvent(onOpen);
 
   useEffect(() => {
-    const url = resolveMonitorSocketUrl(MONITOR_WS_URL, window.location);
+    if (path === null) return;
+    const url = resolveSocketUrl(path, WS_BASE_URL, window.location);
     let socket: WebSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
@@ -60,7 +67,7 @@ export function useMonitorSocket({ onEvent, onOpen }: MonitorSocketHandlers): So
       clearTimeout(retryTimer);
       socket?.close();
     };
-  }, []);
+  }, [path]);
 
   return status;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveApiUrl, resolveMonitorSocketUrl } from "./endpoints";
+import { resolveApiUrl, resolveSocketUrl } from "./endpoints";
 
 describe("resolveApiUrl", () => {
   it("uses same-origin relative paths when no base URL is configured (Caddy routes /api)", () => {
@@ -13,24 +13,23 @@ describe("resolveApiUrl", () => {
   });
 });
 
-describe("resolveMonitorSocketUrl", () => {
-  it("returns the configured WebSocket URL as is", () => {
-    expect(
-      resolveMonitorSocketUrl("ws://localhost:8000/ws/monitor", {
-        protocol: "http:",
-        host: "localhost:3000",
-      }),
-    ).toBe("ws://localhost:8000/ws/monitor");
+describe("resolveSocketUrl", () => {
+  const localPage = { protocol: "http:", host: "localhost:3000" };
+
+  it("prefixes the configured WebSocket base URL", () => {
+    expect(resolveSocketUrl("/ws/monitor", "ws://localhost:8000/", localPage)).toBe(
+      "ws://localhost:8000/ws/monitor",
+    );
   });
 
   it("derives wss:// from an https page when nothing is configured", () => {
     expect(
-      resolveMonitorSocketUrl("", { protocol: "https:", host: "aegis.example.com" }),
-    ).toBe("wss://aegis.example.com/ws/monitor");
+      resolveSocketUrl("/ws/live/tok_1", "", { protocol: "https:", host: "aegis.example.com" }),
+    ).toBe("wss://aegis.example.com/ws/live/tok_1");
   });
 
   it("derives ws:// from an http page when nothing is configured", () => {
-    expect(resolveMonitorSocketUrl("", { protocol: "http:", host: "10.0.0.5" })).toBe(
+    expect(resolveSocketUrl("/ws/monitor", "", { protocol: "http:", host: "10.0.0.5" })).toBe(
       "ws://10.0.0.5/ws/monitor",
     );
   });

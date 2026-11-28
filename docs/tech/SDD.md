@@ -248,7 +248,7 @@ Una vez confirmada la emergencia (y **nunca antes**):
 { "event": "emergency.resolved", "data": { "emergency_id": "emg_101", "status": "RESOLVED" } }
 ```
 
-> `/ws/live/{token}` solo recibe los eventos `emergency.*` de esa emergencia (no `iot.updated`); cierra con código `4404` si el token no existe.
+> `/ws/live/{token}` solo recibe los eventos `emergency.*` de esa emergencia (no `iot.updated`); si el token no existe el backend rechaza el handshake (el navegador solo ve un cierre `1006`), por lo que el cliente valida el token con `GET /emergencies/live/{token}` (404).
 
 > `emergency.resolved` se emite **solo** cuando la emergencia se cierra realmente. Con `is_duress: true` no se emite: el backend responde `200 OK` simulado, mantiene la emergencia `ACTIVE` y publica `emergency.coercion` (ver 6.2 y `docs/business/rules.md` §4).
 

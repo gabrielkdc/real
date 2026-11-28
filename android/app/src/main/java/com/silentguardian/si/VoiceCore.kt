@@ -3,6 +3,8 @@ package com.silentguardian.si
 import kotlin.math.sqrt
 
 object VoiceCore {
+    val KEYWORDS = listOf("auxilio", "ayuda", "detente")
+    fun isKeyword(word: String) = word in KEYWORDS
     const val MODEL = "campplus-en-voxceleb-16k-v1"
     const val EMBEDDING_SIZE = 512
     // Experimental, deliberately not presented as calibrated emergency thresholds.

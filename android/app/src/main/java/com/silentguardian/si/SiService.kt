@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
 import android.os.*
 import org.json.JSONObject
+import org.json.JSONArray
 import org.vosk.Recognizer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -61,7 +62,7 @@ class SiService : Service() {
             engine = SiEngine(this)
             // Initialize both models before reporting that protection is listening.
             engine.embedding(FloatArray(16000) { 0.01f })
-            recognizer = Recognizer(engine.vosk(), 16000f, "[\"auxilio\", \"[unk]\"]")
+            recognizer = Recognizer(engine.vosk(), 16000f, JSONArray(VoiceCore.KEYWORDS + "[unk]").toString())
             recognizer.setWords(true)
             if (!running) return
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:si-listening")
@@ -71,7 +72,7 @@ class SiService : Service() {
             manager.registerAudioRecordingCallback(recordingCallback, Handler(Looper.getMainLooper()))
             input.startRecording()
             check(input.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "El micrófono no está grabando" }
-            SiRuntime.status("listening", "Escuchando «auxilio» en este celular")
+            SiRuntime.status("listening", "Escuchando palabras clave en este celular")
             val buffer = ShortArray(1600)
             val ring = AudioRing()
             SiRuntime.audioSamplesCaptured = 0
@@ -88,7 +89,8 @@ class SiService : Service() {
                     val words = result.optJSONArray("result")
                     if (words != null) for (i in 0 until words.length()) {
                         val word = words.getJSONObject(i)
-                        if (word.optString("word") != "auxilio") continue
+                        val keyword = word.optString("word")
+                        if (!VoiceCore.isKeyword(keyword)) continue
                         // Vosk word timestamps remain absolute across endpoint results.
                         val start = (word.getDouble("start") * 16000).toLong()
                         val end = (word.getDouble("end") * 16000).toLong()
@@ -110,6 +112,7 @@ class SiService : Service() {
                         if (quality && outcome == "doubtful") reason = "ambiguous_voice"
                         if (outcome == "rejected") reason = "different_voice"
                         val event = JSONObject().put("timestamp", System.currentTimeMillis()).put("outcome", outcome)
+                            .put("keyword", keyword)
                             .put("similarity", score?.toDouble() ?: JSONObject.NULL).put("reason", reason)
                             .put("experimental", true)
                         if (!running) return@execute

@@ -1,6 +1,7 @@
 import {NativeEventEmitter, NativeModules, PermissionsAndroid, Platform} from 'react-native';
 
 export type Evaluation = {
+  keyword?: string;
   timestamp: number;
   outcome: 'confirmed' | 'rejected' | 'doubtful';
   similarity: number | null;
@@ -8,7 +9,8 @@ export type Evaluation = {
   experimental: boolean;
 };
 export type SiStatus = {
-  voice?: {timestamp: number; outcome: 'confirmed' | 'rejected' | 'doubtful' | 'silent'; similarity: number | null} | null;
+  keywords?: string[];
+  voice?: {timestamp: number; outcome: 'confirmed' | 'rejected' | 'doubtful' | 'silent'; similarity: number | null; keyword?: string} | null;
   state: 'stopped' | 'starting' | 'listening' | 'enrolling' | 'error';
   message: string;
   hasProfile: boolean;

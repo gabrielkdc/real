@@ -4,6 +4,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VoiceCoreTest {
+    @Test fun activationRequiresAnExactSupportedWord() {
+        listOf("auxilio", "ayuda", "detente").forEach { assertTrue(VoiceCore.isKeyword(it)) }
+        listOf("[unk]", "", "ayudante", "detener", "hola").forEach { assertFalse(VoiceCore.isKeyword(it)) }
+    }
     @Test fun normalizedSimilarityIgnoresVolume() {
         assertEquals(1f, VoiceCore.similarity(floatArrayOf(1f, 2f), floatArrayOf(3f, 6f)), 1e-6f)
         assertEquals(0f, VoiceCore.similarity(floatArrayOf(1f, 0f), floatArrayOf(0f, 1f)), 1e-6f)

@@ -68,9 +68,10 @@ test('a failed profile save does not activate listening', async () => {
   mockStatus.mockResolvedValue({...snapshot, hasProfile: true, state: 'listening'});
   await mount();
   const callback = (events.addListener as jest.Mock).mock.calls.find(call => call[0] === 'SiEvaluation')![1];
-  mockStatus.mockResolvedValue({...snapshot, hasProfile: true, state: 'listening', voice: {timestamp: Date.now(), outcome: 'confirmed', similarity: 0.9}});
+  mockStatus.mockResolvedValue({...snapshot, hasProfile: true, state: 'listening', voice: {timestamp: Date.now(), outcome: 'confirmed', similarity: 0.9, keyword: 'detente'}});
   await act(async () => { callback(); });
   expect(JSON.stringify(tree.toJSON())).toContain('Tu voz detectada');
+  expect(JSON.stringify(tree.toJSON())).toContain('detente');
   await act(async () => { jest.advanceTimersByTime(4000); });
   expect(JSON.stringify(tree.toJSON())).not.toContain('Tu voz detectada');
   act(() => tree.unmount());
@@ -90,8 +91,9 @@ test('shows a different voice when auxilio is detected with a nonmatching profil
   await mount();
   expect(JSON.stringify(tree.toJSON())).not.toContain('Tu voz detectada');
   const callback = (events.addListener as jest.Mock).mock.calls.find(call => call[0] === 'SiEvaluation')![1];
-  mockStatus.mockResolvedValue({...snapshot, hasProfile: true, state: 'listening', voice: {timestamp: Date.now(), outcome: 'rejected', similarity: 0.1}});
+  mockStatus.mockResolvedValue({...snapshot, hasProfile: true, state: 'listening', voice: {timestamp: Date.now(), outcome: 'rejected', similarity: 0.1, keyword: 'ayuda'}});
   await act(async () => { callback(); });
   expect(JSON.stringify(tree.toJSON())).toContain('Otra voz detectada');
+  expect(JSON.stringify(tree.toJSON())).toContain('ayuda');
   expect(JSON.stringify(tree.toJSON())).not.toContain('Tu voz detectada');
 });

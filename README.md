@@ -1,6 +1,6 @@
 # Silent Guardian
 
-Prototipo Android de activación local por voz. Un único perfil por celular; palabra de activación: **auxilio**. React Native 0.81.5 + TypeScript y servicio nativo Kotlin. El procesamiento SI no requiere servidor, cuenta ni internet.
+Prototipo Android de activación local por voz. Un único perfil por celular; palabras de activación: **auxilio, ayuda y detente**. React Native 0.81.5 + TypeScript y servicio nativo Kotlin. El procesamiento SI no requiere servidor, cuenta ni internet.
 
 ## Preparar y compilar
 
@@ -26,7 +26,7 @@ La variante **offline** incluye el paquete JavaScript y los modelos, sin permiso
 
 La portada mínima de ChromaTap tiene un botón **Probar voz**. Los archivos visuales de `feat/design-proposal` están integrados; el juego completo todavía es el prototipo HTML, no se ha portado a Android.
 
-En la pantalla de prueba, el micrófono escucha continuamente, pero solo compara la identidad tras detectar **auxilio**. El icono se vuelve verde si coincide, rojo si no coincide y ámbar si es dudoso; vuelve a gris tras 3.5 segundos. Hablar sin la palabra clave no cambia el resultado. Para comparar dos personas, registrar únicamente a la primera y alternar «auxilio» con pausas, sin reemplazar el perfil entre intentos. Los resultados quedan en el historial con fecha.
+En la pantalla de prueba, el micrófono escucha continuamente, pero solo compara la identidad tras detectar **auxilio, ayuda o detente**. El icono se vuelve verde si coincide, rojo si no coincide y ámbar si es dudoso; vuelve a gris tras 3.5 segundos. Hablar sin la palabra clave no cambia el resultado. Para comparar dos personas, registrar únicamente a la primera y alternar «auxilio» con pausas, sin reemplazar el perfil entre intentos. Los resultados quedan en el historial con fecha.
 
 Con un perfil guardado, la app intenta iniciar la escucha al abrirse, y también al terminar el registro. La captura continúa al volver a la portada; detenerla sigue siendo posible desde la pantalla o la notificación. Durante el registro se usa el micrófono para las muestras en lugar de la escucha de protección. Android puede impedir o interrumpir el acceso; el indicador no garantiza disponibilidad permanente.
 
@@ -38,7 +38,7 @@ Con un perfil guardado, la app intenta iniciar la escucha al abrirse, y también
 
 ## Motor SI y datos
 
-- Vosk español `vosk-model-small-es-0.42`: vocabulario `auxilio` y `[unk]`, resultados con tiempos de palabra. Apache-2.0. Descarga aproximada: 39 MB; descomprimido ocupa más.
+- Vosk español `vosk-model-small-es-0.42`: vocabulario `auxilio`, `ayuda`, `detente` y `[unk]`, resultados con tiempos de palabra. Apache-2.0. Descarga aproximada: 39 MB; descomprimido ocupa más.
 - CAM++ `3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`: aproximadamente 29.6 MB, ejecutado mediante sherpa-onnx 2.0.3. Validar la licencia y condiciones del peso de origen antes de distribuir comercialmente.
 - PCM mono a 16 kHz; búfer circular de cinco segundos en memoria. La verificación se ejecuta aparte de la lectura del micrófono y usa exclusivamente el fragmento detectado.
 - Perfil de 512 valores y últimas 100 evaluaciones cifrados con AES-GCM y clave no exportable de Android Keystore, fuera de las copias de seguridad. Sin grabaciones ni transcripciones persistentes. Solo diez evaluaciones se muestran en pantalla.
@@ -50,7 +50,7 @@ La similitud no es una probabilidad. Los umbrales iniciales (`0.65` confirmar, m
 
 `SiVoice`: `getStatus`, `beginEnrollment(consent)`, `captureSample`, `finishEnrollment`, `cancelEnrollment`, `startListening`, `stopListening`, `deleteProfile`.
 
-Eventos: `SiStatus`, `SiEvaluation` y `SiActivation`. Solo se verifica la identidad para fragmentos donde se detectó «auxilio». `getStatus` incluye la última evaluación de voz en `voice` para recuperar el indicador al volver a la pantalla. Los resultados de palabra clave contienen `timestamp`, `outcome` (`confirmed`, `rejected`, `doubtful`), `similarity` nullable, `reason` y `experimental: true`. No contienen audio. La UI sincroniza estado al volver al primer plano; el servicio no depende de que React esté visible.
+Eventos: `SiStatus`, `SiEvaluation` y `SiActivation`. Solo se verifica la identidad para fragmentos donde se detectó una palabra de activación. `getStatus` incluye la última evaluación de voz en `voice` para recuperar el indicador al volver a la pantalla. Los resultados de palabra clave contienen `timestamp`, `outcome` (`confirmed`, `rejected`, `doubtful`), `similarity` nullable, `reason` y `experimental: true`. No contienen audio. La UI sincroniza estado al volver al primer plano; el servicio no depende de que React esté visible.
 
 ## Límites de esta entrega
 
@@ -59,3 +59,7 @@ El servicio se inicia desde la app visible y no se reinicia automáticamente tra
 No incluye backend, Next.js, iOS, sensores de movimiento, llamadas, contactos, luces ni alertas remotas. Las pruebas físicas y la calibración se describen en `docs/validation.md`.
 
 Fuentes: [Vosk](https://alphacephei.com/vosk/models), [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/speaker-identification/), [peso CAM++](https://huggingface.co/csukuangfj/speaker-embedding-models), [servicios Android](https://developer.android.com/develop/background-work/services/fgs/service-types#microphone).
+
+## Palabras de activación
+
+Se aceptan «auxilio», «ayuda» y «detente». Las tres usan el mismo perfil existente, sin volver a registrarlo. El registro guiado mantiene sus repeticiones de «auxilio»; la prueba y el historial muestran la palabra detectada. La coincidencia se verifica sobre la voz que pronunció esa palabra. Probar cada palabra por separado con ambas personas y calibrar antes de usar acciones reales.

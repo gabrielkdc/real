@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EmergencySummary, MonitorEvent } from "./contracts";
+import type { Emergency, MonitorEvent } from "./contracts";
 import {
   emergenciesReducer,
   initialEmergenciesState,
@@ -9,7 +9,7 @@ import {
   type EmergenciesState,
 } from "./emergencies-reducer";
 
-const summary = (overrides: Partial<EmergencySummary> = {}): EmergencySummary => ({
+const summary = (overrides: Partial<Emergency> = {}): Emergency => ({
   emergency_id: "emg_101",
   victim_alias: "María G.",
   trigger_type: "TACTILE_3_TAP",
@@ -27,7 +27,7 @@ const summary = (overrides: Partial<EmergencySummary> = {}): EmergencySummary =>
 const applyEvent = (state: EmergenciesState, message: MonitorEvent, at = 1_000) =>
   emergenciesReducer(state, { type: "event", message, at });
 
-const hydrate = (state: EmergenciesState, emergencies: EmergencySummary[], requestedAt = 500) =>
+const hydrate = (state: EmergenciesState, emergencies: Emergency[], requestedAt = 500) =>
   emergenciesReducer(state, { type: "hydrate", emergencies, requestedAt, at: requestedAt + 100 });
 
 describe("emergenciesReducer", () => {
@@ -175,6 +175,15 @@ describe("emergenciesReducer", () => {
 
     expect(acked.byId.emg_101.status).toBe("ACKNOWLEDGED");
     expect(resolved.byId.emg_101).toBeUndefined();
+  });
+
+  it("removes the emergency on a remove action (POST /resolve returns no detail)", () => {
+    const state = emergenciesReducer(hydrate(initialEmergenciesState, [summary()]), {
+      type: "remove",
+      emergencyId: "emg_101",
+    });
+
+    expect(state.byId.emg_101).toBeUndefined();
   });
 
   describe("hydrate", () => {

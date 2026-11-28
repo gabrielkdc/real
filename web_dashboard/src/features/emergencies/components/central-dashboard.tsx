@@ -13,15 +13,11 @@ import {
   selectActiveCount,
   selectSortedEmergencies,
 } from "../model/emergencies-reducer";
+import { fromDetail } from "../model/from-detail";
 import { CoercionBanner } from "./coercion-banner";
 import { DashboardHeader } from "./dashboard-header";
 import type { EmergencyAction } from "./emergency-card";
 import { EmergencyFeed } from "./emergency-feed";
-
-const ACTIONS: Record<EmergencyAction, typeof acknowledgeEmergency> = {
-  acknowledge: acknowledgeEmergency,
-  resolve: resolveEmergency,
-};
 
 /** Container: owns emergency state, the monitor WebSocket and the REST actions. */
 export function CentralDashboard() {
@@ -32,8 +28,13 @@ export function CentralDashboard() {
   const resync = useCallback(async () => {
     const requestedAt = Date.now();
     try {
-      const emergencies = await fetchActiveEmergencies();
-      dispatch({ type: "hydrate", emergencies, requestedAt, at: Date.now() });
+      const details = await fetchActiveEmergencies();
+      dispatch({
+        type: "hydrate",
+        emergencies: details.map(fromDetail),
+        requestedAt,
+        at: Date.now(),
+      });
     } catch {
       setError("No se pudo cargar el estado inicial de emergencias.");
     }
@@ -50,8 +51,13 @@ export function CentralDashboard() {
     setPendingActions((current) => ({ ...current, [id]: action }));
     setError(null);
     try {
-      const emergency = await ACTIONS[action](id);
-      dispatch({ type: "upsert", emergency, at: Date.now() });
+      if (action === "acknowledge") {
+        const detail = await acknowledgeEmergency(id);
+        dispatch({ type: "upsert", emergency: fromDetail(detail), at: Date.now() });
+      } else {
+        await resolveEmergency(id);
+        dispatch({ type: "remove", emergencyId: id });
+      }
     } catch {
       setError(
         action === "acknowledge"

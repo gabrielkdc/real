@@ -1,7 +1,7 @@
-import type { EmergencyCreatedData, EmergencySummary, MonitorEvent } from "./contracts";
+import type { EmergencyCreatedData, Emergency, MonitorEvent } from "./contracts";
 
 /** Emergency as tracked by the dashboard; `updatedAt` is client time (ms) of the last change. */
-export interface TrackedEmergency extends EmergencySummary {
+export interface TrackedEmergency extends Emergency {
   updatedAt: number;
 }
 
@@ -11,14 +11,16 @@ export interface EmergenciesState {
 
 export type EmergenciesAction =
   /** Initial or resync load. `requestedAt` is when the GET request started. */
-  | { type: "hydrate"; emergencies: EmergencySummary[]; requestedAt: number; at: number }
+  | { type: "hydrate"; emergencies: Emergency[]; requestedAt: number; at: number }
   | { type: "event"; message: MonitorEvent; at: number }
-  /** REST response from /acknowledge or /resolve. */
-  | { type: "upsert"; emergency: EmergencySummary; at: number };
+  /** REST response from /acknowledge. */
+  | { type: "upsert"; emergency: Emergency; at: number }
+  /** Successful POST /resolve (its response carries no emergency detail). */
+  | { type: "remove"; emergencyId: string };
 
 export const initialEmergenciesState: EmergenciesState = { byId: {} };
 
-function fromCreatedEvent(data: EmergencyCreatedData, at: number): EmergencySummary {
+function fromCreatedEvent(data: EmergencyCreatedData, at: number): Emergency {
   return {
     emergency_id: data.emergency_id,
     victim_alias: data.victim_alias,
@@ -27,7 +29,7 @@ function fromCreatedEvent(data: EmergencyCreatedData, at: number): EmergencySumm
     coercion_detected: data.coercion_detected,
     confidence: data.confidence ?? null,
     battery_pct: data.battery_pct ?? null,
-    location: data.location ?? null,
+    location: data.location ? { lat: data.location.lat, lng: data.location.lng } : null,
     ephemeral_token: data.ephemeral_token,
     iot_zone: data.iot_zone ?? null,
     created_at: data.created_at ?? new Date(at).toISOString(),
@@ -37,7 +39,7 @@ function fromCreatedEvent(data: EmergencyCreatedData, at: number): EmergencySumm
 /** Coercion is sticky: once detected it never goes back to false on the dashboard. */
 function merge(
   existing: TrackedEmergency | undefined,
-  incoming: EmergencySummary,
+  incoming: Emergency,
   at: number,
 ): TrackedEmergency {
   return {
@@ -48,7 +50,7 @@ function merge(
   };
 }
 
-function upsert(state: EmergenciesState, incoming: EmergencySummary, at: number): EmergenciesState {
+function upsert(state: EmergenciesState, incoming: Emergency, at: number): EmergenciesState {
   if (incoming.status === "RESOLVED") return remove(state, incoming.emergency_id);
   const existing = state.byId[incoming.emergency_id];
   return { byId: { ...state.byId, [incoming.emergency_id]: merge(existing, incoming, at) } };
@@ -64,7 +66,7 @@ function remove(state: EmergenciesState, id: string): EmergenciesState {
 function patch(
   state: EmergenciesState,
   id: string,
-  changes: Partial<EmergencySummary>,
+  changes: Partial<Emergency>,
   at: number,
 ): EmergenciesState {
   const existing = state.byId[id];
@@ -104,7 +106,7 @@ function applyEvent(state: EmergenciesState, message: MonitorEvent, at: number):
  */
 function hydrate(
   state: EmergenciesState,
-  emergencies: EmergencySummary[],
+  emergencies: Emergency[],
   requestedAt: number,
   at: number,
 ): EmergenciesState {
@@ -136,10 +138,12 @@ export function emergenciesReducer(
       return applyEvent(state, action.message, action.at);
     case "upsert":
       return upsert(state, action.emergency, action.at);
+    case "remove":
+      return remove(state, action.emergencyId);
   }
 }
 
-const rank = (e: EmergencySummary) => (e.coercion_detected ? 0 : e.status === "ACTIVE" ? 1 : 2);
+const rank = (e: Emergency) => (e.coercion_detected ? 0 : e.status === "ACTIVE" ? 1 : 2);
 
 export function selectSortedEmergencies(state: EmergenciesState): TrackedEmergency[] {
   return Object.values(state.byId).toSorted(

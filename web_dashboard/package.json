@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "mock:backend": "node scripts/mock-backend.mjs"
+    "test:contract": "vitest run src/features/emergencies/api/backend.contract.test.ts"
   },
   "dependencies": {
     "next": "16.4.6",
@@ -20,12 +20,10 @@
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/ws": "^8.18.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vitest": "^5.1.2",
-    "ws": "^8.23.1"
+    "vitest": "^5.1.2"
   }
 }

@@ -23,12 +23,28 @@ class Settings:
     audio_chunks_dir: str = field(
         default_factory=lambda: os.getenv("AUDIO_CHUNKS_DIR", "./tmp_audio")
     )
+    audio_max_chunk_bytes: int = field(
+        default_factory=lambda: int(os.getenv("AUDIO_MAX_CHUNK_BYTES", str(5 * 1024 * 1024)))
+    )
     cors_origins: list[str] = field(
         default_factory=lambda: _parse_cors_origins(os.getenv("CORS_ORIGINS", "*"))
     )
     default_zone_id: str = field(
         default_factory=lambda: os.getenv("DEFAULT_ZONE_ID", "cuadra_chihuahua_01")
     )
+
+    # External alert channels
+    telegram_bot_token: str = field(default_factory=lambda: os.getenv("TELEGRAM_BOT_TOKEN", "").strip())
+    telegram_default_chat_id: str = field(
+        default_factory=lambda: os.getenv("TELEGRAM_DEFAULT_CHAT_ID", "").strip()
+    )
+    twilio_account_sid: str = field(default_factory=lambda: os.getenv("TWILIO_ACCOUNT_SID", "").strip())
+    twilio_auth_token: str = field(default_factory=lambda: os.getenv("TWILIO_AUTH_TOKEN", "").strip())
+    twilio_from_number: str = field(default_factory=lambda: os.getenv("TWILIO_FROM_NUMBER", "").strip())
+
+    # IoT MQTT
+    mqtt_broker_host: str = field(default_factory=lambda: os.getenv("MQTT_BROKER_HOST", "").strip())
+    mqtt_broker_port: int = field(default_factory=lambda: int(os.getenv("MQTT_BROKER_PORT", "1883")))
 
     def ensure_dirs(self) -> None:
         Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)

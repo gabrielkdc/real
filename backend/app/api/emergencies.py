@@ -201,6 +201,7 @@ async def trigger_emergency(payload: TriggerEmergencyRequest) -> TriggerEmergenc
             "ephemeral_token": ephemeral_token,
             "iot_zone": zone_id,
             "live_url": live_url,
+            "send_text": payload.payload_config.send_text,
             "created_at": now,
         }
     )
@@ -210,6 +211,7 @@ async def trigger_emergency(payload: TriggerEmergencyRequest) -> TriggerEmergenc
             "exterior_lights_on": True,
             "community_siren_on": True,
             "emergency_id": emergency_id,
+            "command": "ACTIVATE",
             "updated_at": now,
         }
     )
@@ -287,8 +289,11 @@ async def add_telemetry(
     recorded_at = payload.recorded_at or utc_now_iso()
 
     with db_session() as conn:
-        exists = conn.execute("SELECT id FROM emergencies WHERE id = ?", (emergency_id,)).fetchone()
-        if not exists:
+        emg = conn.execute(
+            "SELECT id, user_id, ephemeral_token, iot_zone_id FROM emergencies WHERE id = ?",
+            (emergency_id,),
+        ).fetchone()
+        if not emg:
             raise HTTPException(status_code=404, detail="Emergency not found")
 
         cur = conn.execute(
@@ -316,7 +321,14 @@ async def add_telemetry(
         battery_pct=payload.battery_pct,
         recorded_at=recorded_at,
     )
-    await event_hooks.on_telemetry_added(point.model_dump())
+    await event_hooks.on_telemetry_added(
+        {
+            **point.model_dump(),
+            "user_id": emg["user_id"],
+            "ephemeral_token": emg["ephemeral_token"],
+            "iot_zone": emg["iot_zone_id"],
+        }
+    )
     return point
 
 
@@ -357,6 +369,9 @@ async def acknowledge_emergency(
     await event_hooks.on_emergency_acknowledged(
         {
             "emergency_id": emergency_id,
+            "user_id": detail.user_id,
+            "ephemeral_token": detail.ephemeral_token,
+            "iot_zone": detail.iot_zone,
             "acknowledged_by": payload.acknowledged_by,
             "acknowledged_at": detail.acknowledged_at,
         }
@@ -371,7 +386,13 @@ async def resolve_emergency(emergency_id: str, payload: ResolveRequest) -> Resol
 
     with db_session() as conn:
         row = conn.execute(
-            "SELECT id, status, iot_zone_id FROM emergencies WHERE id = ?", (emergency_id,)
+            """
+            SELECT e.id, e.user_id, e.status, e.iot_zone_id, e.ephemeral_token, u.alias AS victim_alias
+            FROM emergencies e
+            JOIN users u ON u.id = e.user_id
+            WHERE e.id = ?
+            """,
+            (emergency_id,),
         ).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Emergency not found")
@@ -418,10 +439,17 @@ async def resolve_emergency(emergency_id: str, payload: ResolveRequest) -> Resol
                     )
                     iot_turned_off_zone = row["iot_zone_id"]
 
+    live_url = f"{settings.public_base_url}/live/{row['ephemeral_token']}"
+
     if coercion_triggered:
         await event_hooks.on_coercion_detected(
             {
                 "emergency_id": emergency_id,
+                "user_id": row["user_id"],
+                "victim_alias": row["victim_alias"],
+                "iot_zone": row["iot_zone_id"],
+                "ephemeral_token": row["ephemeral_token"],
+                "live_url": live_url,
                 "coercion_detected": True,
                 "message": "Intento de cancelación bajo coacción detectado",
                 "timestamp_utc": now,
@@ -437,6 +465,9 @@ async def resolve_emergency(emergency_id: str, payload: ResolveRequest) -> Resol
     await event_hooks.on_emergency_resolved(
         {
             "emergency_id": emergency_id,
+            "user_id": row["user_id"],
+            "iot_zone": row["iot_zone_id"],
+            "ephemeral_token": row["ephemeral_token"],
             "resolved_by": payload.resolved_by,
             "resolved_at": now,
         }
@@ -447,6 +478,7 @@ async def resolve_emergency(emergency_id: str, payload: ResolveRequest) -> Resol
                 "zone_id": iot_turned_off_zone,
                 "exterior_lights_on": False,
                 "community_siren_on": False,
+                "command": "DEACTIVATE",
                 "updated_at": now,
             }
         )

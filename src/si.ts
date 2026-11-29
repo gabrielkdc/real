@@ -44,6 +44,7 @@ interface SiNative {
   setProtectionEnabled(mode: ProtectionMode, enabled: boolean): Promise<string>;
   simulateProtectionEvent(mode: ProtectionMode, signal: SimulationSignal): Promise<string>;
   getAlertConfig?(): Promise<string>;
+  copyDeviceId?(): Promise<string>;
   updateAlertConfig?(patchJson: string): Promise<string>;
   createTelegramInvite?(): Promise<string>;
   triggerManualAlert?(): Promise<string>;

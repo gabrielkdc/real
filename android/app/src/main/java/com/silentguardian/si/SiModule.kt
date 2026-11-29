@@ -1,5 +1,8 @@
 package com.silentguardian.si
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import com.facebook.react.bridge.*
 import com.facebook.react.common.LifecycleState
@@ -152,14 +155,22 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
     @ReactMethod fun getAlertConfig(promise: Promise) = run(promise) {
         val repo = AlertConfigRepository(SecureStore(context))
         val cfg = repo.load()
-        val identity = repo.loadIdentity()
+        val identity = repo.getOrCreateIdentity()
         JSONObject()
             .put("config", cfg.toJson())
-            .put("userId", identity?.userId ?: JSONObject.NULL)
+            .put("userId", identity.userId)
             .put("activeEmergencyId", SiRuntime.activeEmergencyId ?: JSONObject.NULL)
             .put("chunksUploaded", SiRuntime.chunksUploaded)
             .put("lastAlertError", SiRuntime.lastAlertError ?: JSONObject.NULL)
             .toString()
+    }
+
+    @ReactMethod fun copyDeviceId(promise: Promise) = run(promise) {
+        val repo = AlertConfigRepository(SecureStore(context))
+        val userId = repo.getOrCreateIdentity().userId
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("ChromaTap Device ID", userId))
+        userId
     }
 
     @ReactMethod fun updateAlertConfig(jsonStr: String, promise: Promise) = run(promise) {
@@ -179,7 +190,6 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
             )
         )
         SiService.refreshConfig()
-        try { EmergencyClient.syncAlias(repo, updated) } catch (_: Exception) { }
         updated.toJson().toString()
     }
 

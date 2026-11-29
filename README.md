@@ -2,6 +2,15 @@
 
 Sistema móvil multiplataforma (**React Native + Expo**) de detección silenciosa de violencia doméstica y emergencias, camuflado como un juego casual de secuencia de colores (**ChromaTap**). Procesa patrones de movimiento y palabras clave **100% en el dispositivo** y dispara alertas silenciosas con GPS, audio ambiental de apoyo en bloques continuos (2–3 s), notificación por Telegram, recepción en Modo Guardián y activación IoT de luces/alarma vecinal.
 
+## Acceso para evaluación (jueces)
+
+Credenciales del Panel Central Vecinal para la revisión del proyecto:
+
+- **Usuario:** `central`
+- **Contraseña:** `8c3c368689e364d85e6a`
+
+> Son credenciales **de demostración** para la evaluación. Se rotan al finalizar el evento.
+
 ## Documentación del Proyecto (Índice por Dominio)
 
 - **[Guía de Agentes y Reglas del Repo](agents.md)** — Índice maestro, reglas no negociables de seguridad/discreción y flujo Git.

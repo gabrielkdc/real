@@ -22,7 +22,7 @@ export const SENSITIVITY_PROFILES: Readonly<
     cooldownMs: 30_000,
   },
   Media: {
-    tapThresholdMps2: 4.8,
+    tapThresholdMps2: 4.2,
     fallImpactG: 2.8,
     struggleRmsMps2: 8.5,
     audioPeakDbfs: -16,

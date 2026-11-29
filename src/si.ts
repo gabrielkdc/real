@@ -17,12 +17,38 @@ export type SiStatus = {
   hasProfile: boolean;
   enrolling: boolean;
   samples: number;
+  activeEmergencyId?: string | null;
+  chunksUploaded?: number;
   evaluations: Evaluation[];
+};
+export type AlertSensitivity = 'Baja' | 'Media' | 'Alta';
+export type AlertConfig = {
+  backendUrl: string;
+  alias: string;
+  tactile3Tap: boolean;
+  sensitivity: AlertSensitivity;
+  sendGps: boolean;
+  sendAudio: boolean;
+  sendText: boolean;
+  audioWindowSeconds: number;
+};
+export type AlertConfigSnapshot = {
+  config: AlertConfig;
+  userId: string | null;
+  activeEmergencyId: string | null;
+  chunksUploaded: number;
+  lastAlertError: string | null;
 };
 interface SiNative {
   getProtectionSettings(): Promise<string>;
   setProtectionEnabled(mode: ProtectionMode, enabled: boolean): Promise<string>;
   simulateProtectionEvent(mode: ProtectionMode, signal: SimulationSignal): Promise<string>;
+  getAlertConfig?(): Promise<string>;
+  updateAlertConfig?(patchJson: string): Promise<string>;
+  createTelegramInvite?(): Promise<string>;
+  triggerManualAlert?(): Promise<string>;
+  resolveActiveAlert?(isDuress: boolean): Promise<boolean>;
+  checkBackendHealth?(url: string): Promise<boolean>;
   getStatus(): Promise<string>;
   beginEnrollment(consent: boolean): Promise<boolean>;
   captureSample(): Promise<number>;
@@ -72,6 +98,8 @@ export async function microphonePermission() {
     if (Number(Platform.Version) >= 33) {
       await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
     }
+    // Optional GPS permission so silent triggers attach live coordinates when available.
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION).catch(() => {});
   } finally {
     permissionRequestActive = false;
     permissionRequestEndedAt = Date.now();

@@ -26,6 +26,7 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
         }
     }
     private fun foreground() = check(context.lifecycleState == LifecycleState.RESUMED) { "Abre la app para iniciar el micrófono" }
+
     @ReactMethod fun getStatus(promise: Promise) = run(promise) {
         val store = SecureStore(context)
         JSONObject().put("state", SiRuntime.state).put("message", SiRuntime.message)
@@ -33,8 +34,11 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
             .put("voice", SiRuntime.lastVoice ?: JSONObject.NULL)
             .put("keywords", JSONArray(VoiceCore.KEYWORDS))
             .put("hasProfile", store.profile() != null).put("enrolling", enrolling).put("samples", vectors.size)
+            .put("activeEmergencyId", SiRuntime.activeEmergencyId ?: JSONObject.NULL)
+            .put("chunksUploaded", SiRuntime.chunksUploaded)
             .put("evaluations", JSONArray(store.read("evaluations") ?: "[]")).toString()
     }
+
     @ReactMethod fun beginEnrollment(consent: Boolean, promise: Promise) = run(promise) {
         check(consent) { "Necesitamos tu consentimiento para registrar la voz" }
         foreground(); SiService.stopAndWait()
@@ -43,6 +47,7 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
         SiRuntime.status("enrolling", "Registro de voz en curso")
         true
     }
+
     @ReactMethod fun captureSample(promise: Promise) = run(promise) {
         foreground(); check(enrolling && !cancelled) { "Inicia primero el registro" }
         check(vectors.size < 9) { "Ya están completas las muestras" }
@@ -78,6 +83,7 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
         vectors.add(embedding); hashes.add(hash); keywordMatches.add(keywordMatched)
         vectors.size
     }
+
     @ReactMethod fun finishEnrollment(promise: Promise) = run(promise) {
         check(enrolling && !cancelled && vectors.size == 9) { "Completa las nueve muestras" }
         val centroid = VoiceCore.centroid(vectors)
@@ -96,41 +102,126 @@ class SiModule(private val context: ReactApplicationContext) : ReactContextBaseJ
         resetEnrollment(); SiRuntime.status("stopped", "Perfil registrado; puedes activar la escucha")
         true
     }
+
     @ReactMethod fun cancelEnrollment(promise: Promise) {
         cancelled = true
         run(promise) { resetEnrollment(); SiRuntime.status("stopped", "Registro cancelado"); true }
     }
+
     private fun resetEnrollment() {
         vectors.clear(); hashes.clear(); keywordMatches.clear(); enrolling = false; engine?.close(); engine = null
     }
+
     @ReactMethod fun startListening(promise: Promise) = run(promise) {
-        check(ProtectionRepository(SecureStore(context)).config().voice) { "Activa Ayuda por voz en Mis protecciones" }
+        val store = SecureStore(context)
+        val config = ProtectionRepository(store).config()
+        val alertConfig = AlertConfigRepository(store).load()
+        val voiceReady = config.voice && store.profile() != null
+        val motionReady = alertConfig.tactile3Tap || config.home || config.bicycle
+        check(voiceReady || motionReady) { "Registra tu voz o activa Código táctil (3 golpes) en Mis protecciones" }
         foreground(); check(!enrolling) { "Termina o cancela el registro" }
-        check(SecureStore(context).profile() != null) { "Primero registra tu voz" }
         context.startForegroundService(Intent(context, SiService::class.java))
         true
     }
+
     @ReactMethod fun getProtectionSettings(promise: Promise) = run(promise) {
         val repository = ProtectionRepository(SecureStore(context))
         JSONObject().put("settings", repository.json()).put("simulations", repository.history()).toString()
     }
+
     @ReactMethod fun setProtectionEnabled(mode: String, enabled: Boolean, promise: Promise) = run(promise) {
         val store = SecureStore(context)
         val repository = ProtectionRepository(store)
         val next = repository.config().updated(mode, enabled)
         if (mode == "voice" && !enabled) SiService.stopAndWait()
         repository.save(next)
+        SiService.refreshConfig()
         if (mode == "voice" && enabled && !enrolling && store.profile() != null) {
             try { foreground(); context.startForegroundService(Intent(context, SiService::class.java)) }
             catch (e: Exception) { SiRuntime.status("error", e.message ?: "No se pudo iniciar el micrófono"); throw e }
         }
         repository.json(next).toString()
     }
+
     @ReactMethod fun simulateProtectionEvent(mode: String, signal: String, promise: Promise) = run(promise) {
         val result = ProtectionRepository(SecureStore(context)).simulate(mode, signal)
         // Simulations never pass through the real voice activation emitter.
         result.toString()
     }
+
+    @ReactMethod fun getAlertConfig(promise: Promise) = run(promise) {
+        val repo = AlertConfigRepository(SecureStore(context))
+        val cfg = repo.load()
+        val identity = repo.loadIdentity()
+        JSONObject()
+            .put("config", cfg.toJson())
+            .put("userId", identity?.userId ?: JSONObject.NULL)
+            .put("activeEmergencyId", SiRuntime.activeEmergencyId ?: JSONObject.NULL)
+            .put("chunksUploaded", SiRuntime.chunksUploaded)
+            .put("lastAlertError", SiRuntime.lastAlertError ?: JSONObject.NULL)
+            .toString()
+    }
+
+    @ReactMethod fun updateAlertConfig(jsonStr: String, promise: Promise) = run(promise) {
+        val repo = AlertConfigRepository(SecureStore(context))
+        val current = repo.load()
+        val patch = JSONObject(jsonStr)
+        val updated = repo.save(
+            current.copy(
+                backendUrl = patch.optString("backendUrl", current.backendUrl),
+                alias = patch.optString("alias", current.alias),
+                tactile3Tap = patch.optBoolean("tactile3Tap", current.tactile3Tap),
+                sensitivity = patch.optString("sensitivity", current.sensitivity),
+                sendGps = patch.optBoolean("sendGps", current.sendGps),
+                sendAudio = patch.optBoolean("sendAudio", current.sendAudio),
+                sendText = patch.optBoolean("sendText", current.sendText),
+                audioWindowSeconds = patch.optInt("audioWindowSeconds", current.audioWindowSeconds),
+            )
+        )
+        SiService.refreshConfig()
+        try { EmergencyClient.syncAlias(repo, updated) } catch (_: Exception) { }
+        updated.toJson().toString()
+    }
+
+    @ReactMethod fun createTelegramInvite(promise: Promise) = run(promise) {
+        val repo = AlertConfigRepository(SecureStore(context))
+        val config = repo.load()
+        EmergencyClient.createTelegramInvite(repo, config).toString()
+    }
+
+    @ReactMethod fun triggerManualAlert(promise: Promise) = run(promise) {
+        val repo = AlertConfigRepository(SecureStore(context))
+        val config = repo.load()
+        val result = EmergencyClient.triggerEmergency(
+            context = context,
+            repo = repo,
+            config = config,
+            triggerType = "MANUAL_TEST",
+            confidence = 1.0f,
+        )
+        val identity = repo.loadIdentity() ?: DeviceIdentity(result.userId, null)
+        SiRuntime.updateEmergency(result.emergencyId, chunks = 0, error = null)
+        SiService.attachEmergencyStreaming(result.emergencyId, identity, config)
+        JSONObject().put("emergency_id", result.emergencyId).put("user_id", result.userId).toString()
+    }
+
+    @ReactMethod fun resolveActiveAlert(isDuress: Boolean, promise: Promise) = run(promise) {
+        val emergencyId = SiRuntime.activeEmergencyId ?: return@run true
+        val repo = AlertConfigRepository(SecureStore(context))
+        val config = repo.load()
+        val identity = repo.loadIdentity()
+        EmergencyClient.resolveEmergency(config, identity, emergencyId, isDuress)
+        if (!isDuress) {
+            SiService.detachEmergencyStreaming()
+            SiRuntime.updateEmergency(null, chunks = 0, error = null)
+        }
+        true
+    }
+
+    @ReactMethod fun checkBackendHealth(url: String, promise: Promise) = run(promise) {
+        EmergencyClient.checkHealth(url)
+    }
+
     @ReactMethod fun stopListening(promise: Promise) = run(promise) { SiService.stopAndWait(); true }
     @ReactMethod fun deleteProfile(promise: Promise) = run(promise) {
         SiService.stopAndWait(); resetEnrollment(); SecureStore(context).deleteAll(); SiRuntime.lastResult = null

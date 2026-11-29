@@ -8,6 +8,9 @@ import {
   useGuardianSocket,
   type GuardianActiveAlert,
 } from './src/hooks/useGuardianSocket';
+import { useSiActivation } from './src/hooks/useSiActivation';
+import VoiceLab from './src/si/VoiceLab';
+import { isSiAvailable } from './src/si/si';
 import { useKinematicSensors } from './src/hooks/useKinematicSensors';
 import { useVaultSecurity } from './src/hooks/useVaultSecurity';
 import { useVoiceKeywordDetector } from './src/hooks/useVoiceKeywordDetector';
@@ -51,6 +54,7 @@ export default function App() {
     role: settings.role,
   });
 
+  const [voiceLabVisible, setVoiceLabVisible] = useState(false);
   const [vaultMode, setVaultMode] = useState<VaultMode>('closed');
   const [pocketModeActive, setPocketModeActive] = useState(false);
   const [stealthPulseCount, setStealthPulseCount] = useState(0);
@@ -60,6 +64,7 @@ export default function App() {
 
   const handleCloseVault = useCallback(() => {
     setVaultMode('closed');
+    setVoiceLabVisible(false);
   }, []);
 
   const handleSilentPulse = useCallback(() => {
@@ -67,7 +72,7 @@ export default function App() {
   }, []);
 
   useVaultSecurity({
-    vaultVisible: vaultMode !== 'closed',
+    vaultVisible: vaultMode !== 'closed' || voiceLabVisible,
     onForceCloseVault: handleCloseVault,
   });
 
@@ -254,10 +259,15 @@ export default function App() {
   );
 
   useVoiceKeywordDetector({
-    enabled: isProtectedMode && settings.masterOn && settings.voiceOn,
+    enabled: isProtectedMode && settings.masterOn && settings.voiceOn && !isSiAvailable(),
     keywords: settings.keywords,
     sensitivity: settings.sensitivity,
     onKeywordMatched: handleVoiceKeywordMatched,
+  });
+
+  useSiActivation({
+    enabled: isProtectedMode && settings.masterOn && settings.voiceOn && !activeEmergencyId && !!deviceToken,
+    onActivation: handleVoiceKeywordMatched,
   });
 
   const handleGuardianAlertReceived = useCallback(
@@ -362,6 +372,8 @@ export default function App() {
       ? 'light'
       : 'dark';
 
+  if (voiceLabVisible) return <VoiceLab allowListening={isProtectedMode && settings.masterOn && settings.voiceOn && !activeEmergencyId && !!deviceToken} onBack={() => setVoiceLabVisible(false)} />;
+
   return (
     <SafeAreaProvider>
       <StatusBar style={statusBarStyle} hidden={pocketModeActive} />
@@ -379,6 +391,7 @@ export default function App() {
         />
       ) : (
         <VaultScreen
+          onOpenVoiceLab={() => setVoiceLabVisible(true)}
           mode={vaultMode}
           settings={settings}
           userId={userId}

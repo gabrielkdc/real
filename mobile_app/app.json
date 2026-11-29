@@ -33,6 +33,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "./plugins/withSiNative",
       [
         "expo-audio",
         {
@@ -55,6 +56,12 @@
         }
       ],
       "expo-secure-store"
-    ]
+    ],
+    "owner": "kurtarmendariz",
+    "extra": {
+      "eas": {
+        "projectId": "44f08931-a357-4d33-bba3-f09d3c089127"
+      }
+    }
   }
 }

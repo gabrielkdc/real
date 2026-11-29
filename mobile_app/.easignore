@@ -1,0 +1,9 @@
+.git/
+**/node_modules/
+.expo/
+android/
+ios/
+**/build/
+*.log
+.env
+.env*.local

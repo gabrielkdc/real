@@ -70,6 +70,7 @@ interface VaultScreenProps {
   readonly onTriggerManualTest: () => void;
   readonly onResolveRealEmergency: () => void;
   readonly onActivatePocketMode: () => void;
+  readonly onOpenVoiceLab: () => void;
 }
 
 export function VaultScreen({
@@ -99,6 +100,7 @@ export function VaultScreen({
   onTriggerManualTest,
   onResolveRealEmergency,
   onActivatePocketMode,
+  onOpenVoiceLab,
 }: VaultScreenProps) {
   const [keywordInput, setKeywordInput] = useState('');
   const [contactName, setContactName] = useState('');
@@ -534,6 +536,14 @@ export function VaultScreen({
                 <Text style={styles.primaryBtnText}>Agregar</Text>
               </Pressable>
             </View>
+            <Pressable
+              onPress={onOpenVoiceLab}
+              style={[styles.secondaryBtn, { marginTop: spacing.sm }]}
+            >
+              <Text style={styles.secondaryBtnText}>
+                Registrar o probar mi voz (offline)
+              </Text>
+            </Pressable>
           </View>
 
           {/* Motion Sensors */}

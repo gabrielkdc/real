@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useReducer, useState } from "react";
 import { ApiError, fetchLiveEmergency } from "@/features/emergencies/api/emergencies-api";
 import { ConnectionIndicator } from "@/features/emergencies/components/connection-indicator";
@@ -45,15 +46,25 @@ export function LiveEmergencyPage({ token }: { token: string }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col gap-4 p-4">
       <header className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-danger">Alerta en vivo</p>
-          <h1 className="text-2xl font-bold text-ink">{emergency?.victim_alias ?? "Cargando…"}</h1>
-          {emergency ? (
-            <p className="text-sm text-muted">
-              {TRIGGER_LABELS[emergency.trigger_type]} · {STATUS_LABELS[emergency.status]} · desde{" "}
-              {timeFormatter.format(new Date(emergency.created_at))}
-            </p>
-          ) : null}
+        <div className="flex items-start gap-3">
+          <Image
+            src="/chromatap-icon.png"
+            alt="ChromaTap"
+            width={32}
+            height={32}
+            unoptimized
+            className="mt-0.5 h-8 w-8 shrink-0 rounded-lg border border-line/60"
+          />
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-danger">Alerta en vivo</p>
+            <h1 className="text-2xl font-bold text-ink">{emergency?.victim_alias ?? "Cargando…"}</h1>
+            {emergency ? (
+              <p className="text-sm text-muted">
+                {TRIGGER_LABELS[emergency.trigger_type]} · {STATUS_LABELS[emergency.status]} · desde{" "}
+                {timeFormatter.format(new Date(emergency.created_at))}
+              </p>
+            ) : null}
+          </div>
         </div>
         <ConnectionIndicator status={socketStatus} />
       </header>

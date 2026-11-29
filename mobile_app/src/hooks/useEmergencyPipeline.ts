@@ -19,6 +19,8 @@ import {
   type LocationSnapshot,
 } from '../services/api';
 import type { AppSettings, SilentTriggerType } from '../types/app';
+import { prepareDevice } from '../services/deviceSetup';
+import { isSiAvailable, si } from '../si/si';
 
 const TELEMETRY_INTERVAL_MS = 5000;
 const AUDIO_CHUNK_DURATION_MS = 2500;
@@ -275,6 +277,7 @@ export function useEmergencyPipeline({
   const startEmergency = useCallback(
     async (input: EmergencyTriggerInput) => {
       const currentSettings = settingsRef.current;
+      if (isSiAvailable()) await si.stopListening().catch(() => {});
 
       // Subtle micro-pulse on the ChromaTap• dot only (zero footprint).
       onSilentPulse();
@@ -300,6 +303,7 @@ export function useEmergencyPipeline({
 
       let emergencyId = activeIdRef.current;
       try {
+        await prepareDevice(currentSettings);
         const created = await triggerEmergency(
           currentSettings.backendUrl,
           payload

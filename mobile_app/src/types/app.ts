@@ -54,7 +54,7 @@ export interface AppSettings {
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
-  backendUrl: 'https://aegis.example.com',
+  backendUrl: 'https://165-22-152-237.nip.io',
   userId: 'usr_demo_01',
   facade: 'pastelLight',
   role: 'protected',

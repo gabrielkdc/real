@@ -8,7 +8,11 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.chromatap.app"
+      "bundleIdentifier": "com.chromatap.app",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "ChromaTap usa comandos de voz locales en el dispositivo.",
+        "NSMicrophoneUsageDescription": "ChromaTap usa reconocimiento de voz local para accesibilidad."
+      }
     },
     "android": {
       "package": "com.chromatap.app",
@@ -26,13 +30,18 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MICROPHONE",
         "android.permission.FOREGROUND_SERVICE_LOCATION",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
       ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "./plugins/withSiNative",
       [
         "expo-audio",
         {
@@ -54,6 +63,12 @@
           "speechRecognitionPermission": "ChromaTap usa comandos de voz locales en el dispositivo."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "44f08931-a357-4d33-bba3-f09d3c089127"
+      }
+    },
+    "owner": "kurtarmendariz"
   }
 }

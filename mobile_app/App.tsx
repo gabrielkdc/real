@@ -8,6 +8,7 @@ import {
   type GuardianActiveAlert,
 } from './src/hooks/useGuardianSocket';
 import { useKinematicSensors } from './src/hooks/useKinematicSensors';
+import { useSiActivation } from './src/hooks/useSiActivation';
 import { useVaultSecurity } from './src/hooks/useVaultSecurity';
 import { useVoiceKeywordDetector } from './src/hooks/useVoiceKeywordDetector';
 import { ChromaTapScreen } from './src/screens/ChromaTapScreen';
@@ -15,6 +16,8 @@ import { GuardianViewerModal } from './src/screens/GuardianViewerModal';
 import { VaultScreen } from './src/screens/VaultScreen';
 import type { KinematicTriggerEvent } from './src/sensors/kinematicDsp';
 import { acknowledgeEmergency, sendIotCommand } from './src/services/api';
+import VoiceLab from './src/si/VoiceLab';
+import { isSiAvailable, si } from './src/si/si';
 import { useAppSettings } from './src/state/useAppSettings';
 import type { VaultMode } from './src/types/app';
 
@@ -33,9 +36,11 @@ export default function App() {
   const [pocketModeActive, setPocketModeActive] = useState(false);
   const [stealthPulseCount, setStealthPulseCount] = useState(0);
   const [guardianViewerVisible, setGuardianViewerVisible] = useState(false);
+  const [voiceLabVisible, setVoiceLabVisible] = useState(false);
 
   const handleCloseVault = useCallback(() => {
     setVaultMode('closed');
+    setVoiceLabVisible(false);
   }, []);
 
   const handleSilentPulse = useCallback(() => {
@@ -43,7 +48,7 @@ export default function App() {
   }, []);
 
   useVaultSecurity({
-    vaultVisible: vaultMode !== 'closed',
+    vaultVisible: vaultMode !== 'closed' || voiceLabVisible,
     onForceCloseVault: handleCloseVault,
   });
 
@@ -113,10 +118,37 @@ export default function App() {
   );
 
   useVoiceKeywordDetector({
-    enabled: isProtectedMode && settings.masterOn && settings.voiceOn,
+    enabled:
+      isProtectedMode &&
+      settings.masterOn &&
+      settings.voiceOn &&
+      !isSiAvailable(),
     keywords: settings.keywords,
     sensitivity: settings.sensitivity,
     onKeywordMatched: handleVoiceKeywordMatched,
+  });
+
+  const handleSiActivation = useCallback((keyword: string) => {
+    void (async () => {
+      try {
+        // SI owns the microphone while listening; release it before the
+        // emergency pipeline starts recording ambient support chunks.
+        await si.stopListening();
+      } catch {
+        // Microphone already released or module unavailable.
+      }
+      await startEmergency({
+        triggerType: 'VOICE_KEYWORD',
+        confidence: 1,
+        coercionDetected: false,
+        matchedKeyword: keyword,
+      });
+    })();
+  }, [startEmergency]);
+
+  useSiActivation({
+    enabled: isProtectedMode && settings.masterOn && settings.voiceOn && !activeEmergencyId,
+    onActivation: handleSiActivation,
   });
 
   const handleGuardianAlertReceived = useCallback(
@@ -214,6 +246,10 @@ export default function App() {
       ? 'light'
       : 'dark';
 
+  if (voiceLabVisible) {
+    return <VoiceLab allowListening={isProtectedMode && settings.masterOn && settings.voiceOn && !activeEmergencyId} onBack={() => setVoiceLabVisible(false)} />;
+  }
+
   return (
     <SafeAreaProvider>
       <StatusBar style={statusBarStyle} hidden={pocketModeActive} />
@@ -247,6 +283,7 @@ export default function App() {
           onTriggerManualTest={handleTriggerManualTest}
           onResolveRealEmergency={() => void resolveRealEmergency()}
           onActivatePocketMode={handleActivatePocketMode}
+          onOpenVoiceLab={() => setVoiceLabVisible(true)}
         />
       )}
       <GuardianViewerModal

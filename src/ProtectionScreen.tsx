@@ -139,6 +139,18 @@ export default function ProtectionScreen({onOpenVoice, onBack, startupError = ''
             }
           })}
         />
+        <Text style={styles.simLabel}>ID PROPIO DE ESTE TELÉFONO</Text>
+        <View style={styles.idBox}>
+          <Text selectable style={styles.idText}>{alertSnap.userId ?? 'Generando…'}</Text>
+        </View>
+        <Action secondary disabled={busy || !alertSnap.userId} label="Copiar ID de este teléfono" onPress={() => execute(async () => {
+          if (typeof si.copyDeviceId === 'function') {
+            const id = await si.copyDeviceId();
+            setNotice(`ID copiado al portapapeles: ${id}`);
+          } else if (alertSnap.userId) {
+            await Share.share({message: alertSnap.userId}).catch(() => {});
+          }
+        })} />
         <Text style={styles.simLabel}>SERVIDOR Y ALIAS (CENTRAL + TELEGRAM)</Text>
         <TextInput
           value={aliasInput}
@@ -231,4 +243,6 @@ const styles = StyleSheet.create({
   segmentText: {color: p.text, fontSize: 12, fontWeight: '600'},
   segmentTextActive: {color: '#132C23'},
   input: {borderWidth: 1, borderColor: p.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, color: p.text, fontSize: 13, marginTop: 8, backgroundColor: p.background},
+  idBox: {borderWidth: 1, borderColor: p.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: p.background, marginTop: 4},
+  idText: {color: p.accent, fontSize: 14, fontWeight: '700', letterSpacing: 0.6},
 });

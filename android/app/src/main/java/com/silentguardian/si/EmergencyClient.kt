@@ -73,13 +73,19 @@ class AlertConfigRepository(private val store: SecureStore) {
         return clean
     }
 
+    fun getOrCreateIdentity(): DeviceIdentity {
+        loadIdentity()?.let { return it }
+        val generated = DeviceIdentity(
+            userId = "usr_${UUID.randomUUID().toString().replace("-", "").take(10)}",
+            deviceToken = null,
+        )
+        saveIdentity(generated, AlertConfig.DEFAULT_BACKEND_URL)
+        return generated
+    }
+
     fun loadIdentity(forBackendUrl: String? = null): DeviceIdentity? {
         val raw = store.read("device-identity") ?: return null
         val json = JSONObject(raw)
-        val savedUrl = json.optString("backendUrl", "").trim().trimEnd('/')
-        if (!forBackendUrl.isNullOrBlank() && savedUrl.isNotEmpty() && savedUrl != forBackendUrl.trim().trimEnd('/')) {
-            return null
-        }
         val userId = json.optString("userId", "").trim()
         if (userId.isEmpty()) return null
         val token = json.optString("deviceToken", "").trim().ifEmpty { null }
@@ -151,30 +157,6 @@ object EmergencyClient {
         null
     }
 
-    fun ensureRegistered(repo: AlertConfigRepository, config: AlertConfig): DeviceIdentity {
-        repo.loadIdentity(config.backendUrl)?.let { return it }
-        val body = JSONObject()
-            .put("alias", config.alias)
-            .put("role", "PROTECTED")
-        val response = postJson("${config.backendUrl}/api/v1/users/register", body, null)
-        val userId = response.getString("id")
-        val token = if (response.isNull("device_token")) null else response.optString("device_token", "").ifBlank { null }
-        return DeviceIdentity(userId, token).also { repo.saveIdentity(it, config.backendUrl) }
-    }
-
-    fun syncAlias(repo: AlertConfigRepository, config: AlertConfig): DeviceIdentity {
-        val existing = repo.loadIdentity(config.backendUrl)
-        if (existing == null) return ensureRegistered(repo, config)
-        val body = JSONObject()
-            .put("alias", config.alias)
-            .put("role", "PROTECTED")
-        if (existing.deviceToken == null) {
-            body.put("id", existing.userId)
-        }
-        postJson("${config.backendUrl}/api/v1/users/register", body, existing.deviceToken)
-        return existing
-    }
-
     fun triggerEmergency(
         context: Context,
         repo: AlertConfigRepository,
@@ -186,7 +168,8 @@ object EmergencyClient {
         accelRms: Double? = null,
         coercionDetected: Boolean = false,
     ): TriggerResult {
-        val identity = ensureRegistered(repo, config)
+        // Generate/load per-device ID locally without calling /users/register, /users, or /contacts.
+        val identity = repo.getOrCreateIdentity()
         val loc = if (config.sendGps) captureLastLocation(context) else null
         val battery = captureBatteryPct(context)
 
@@ -297,7 +280,7 @@ object EmergencyClient {
     }
 
     fun createTelegramInvite(repo: AlertConfigRepository, config: AlertConfig): JSONObject {
-        val identity = ensureRegistered(repo, config)
+        val identity = repo.getOrCreateIdentity()
         val body = JSONObject()
             .put("user_id", identity.userId)
             .put("victim_alias", config.alias)

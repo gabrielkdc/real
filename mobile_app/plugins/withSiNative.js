@@ -62,6 +62,16 @@ function withSiFiles(config) {
       const platformRoot = modConfig.modRequest.platformProjectRoot;
       const nativeRoot = path.join(projectRoot, 'native');
       const appMain = path.join(platformRoot, 'app', 'src', 'main');
+      for (const required of ['assets/si/campplus.onnx', 'assets/si/vosk/am/final.mdl', 'libs/sherpa-onnx-2.0.3.aar']) {
+        if (!fs.existsSync(path.join(nativeRoot, required))) {
+          throw new Error(`SI asset missing: ${required}. Run npm run prepare:si before building.`);
+        }
+      }
+      const rules = path.join(platformRoot, 'app', 'proguard-rules.pro');
+      const siRules = '\n# SI native reflection and Android JNA compatibility\n-dontwarn java.awt.**\n-keep class com.sun.jna.** { *; }\n-keep class org.vosk.** { *; }\n-keep class com.k2fsa.sherpa.onnx.** { *; }\n';
+      if (!fs.readFileSync(rules, 'utf8').includes('# SI native reflection')) {
+        fs.appendFileSync(rules, siRules);
+      }
 
       copyDirSync(
         path.join(nativeRoot, 'si'),

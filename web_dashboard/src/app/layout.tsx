@@ -13,8 +13,30 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Central Vecinal",
+  title: "ChromaTap · Central Vecinal",
   description: "Panel de monitoreo de emergencias de la comunidad.",
+  icons: {
+    icon: "/chromatap-icon.png",
+    apple: "/chromatap-icon.png",
+  },
+  openGraph: {
+    title: "ChromaTap · Central Vecinal",
+    description: "Panel de monitoreo de emergencias de la comunidad.",
+    images: [
+      {
+        url: "/chromatap-banner.png",
+        width: 1200,
+        height: 630,
+        alt: "ChromaTap",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ChromaTap · Central Vecinal",
+    description: "Panel de monitoreo de emergencias de la comunidad.",
+    images: ["/chromatap-banner.png"],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

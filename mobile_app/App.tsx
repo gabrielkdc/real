@@ -1,25 +1,37 @@
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PocketModeOverlay } from './src/components/PocketModeOverlay';
+import { useDeviceIdentity } from './src/hooks/useDeviceIdentity';
 import { useEmergencyPipeline } from './src/hooks/useEmergencyPipeline';
 import {
   useGuardianSocket,
   type GuardianActiveAlert,
 } from './src/hooks/useGuardianSocket';
-import { useKinematicSensors } from './src/hooks/useKinematicSensors';
 import { useSiActivation } from './src/hooks/useSiActivation';
+import VoiceLab from './src/si/VoiceLab';
+import { isSiAvailable } from './src/si/si';
+import { useKinematicSensors } from './src/hooks/useKinematicSensors';
 import { useVaultSecurity } from './src/hooks/useVaultSecurity';
 import { useVoiceKeywordDetector } from './src/hooks/useVoiceKeywordDetector';
 import { ChromaTapScreen } from './src/screens/ChromaTapScreen';
 import { GuardianViewerModal } from './src/screens/GuardianViewerModal';
 import { VaultScreen } from './src/screens/VaultScreen';
 import type { KinematicTriggerEvent } from './src/sensors/kinematicDsp';
-import { acknowledgeEmergency, sendIotCommand } from './src/services/api';
-import VoiceLab from './src/si/VoiceLab';
-import { isSiAvailable, si } from './src/si/si';
+import {
+  acceptGuardianInvite,
+  acknowledgeEmergency,
+  ApiHttpError,
+  createGuardianInvite,
+  createPhoneContact,
+  createTelegramInvite,
+  deleteContact,
+  listContacts,
+  sendIotCommand,
+} from './src/services/api';
+import { formatGuardianInviteAcceptError } from './src/services/guardianProtocol';
 import { useAppSettings } from './src/state/useAppSettings';
-import type { VaultMode } from './src/types/app';
+import type { BackendContact, VaultMode } from './src/types/app';
 
 export default function App() {
   const {
@@ -27,16 +39,28 @@ export default function App() {
     updateSettings,
     addKeyword,
     removeKeyword,
-    addContact,
-    removeContact,
     updateBestScore,
   } = useAppSettings();
 
+  const {
+    userId,
+    deviceToken,
+    registrationState,
+    retryRegistration,
+    syncProfile,
+  } = useDeviceIdentity({
+    backendUrl: settings.backendUrl,
+    alias: settings.alias,
+    role: settings.role,
+  });
+
+  const [voiceLabVisible, setVoiceLabVisible] = useState(false);
   const [vaultMode, setVaultMode] = useState<VaultMode>('closed');
   const [pocketModeActive, setPocketModeActive] = useState(false);
   const [stealthPulseCount, setStealthPulseCount] = useState(0);
   const [guardianViewerVisible, setGuardianViewerVisible] = useState(false);
-  const [voiceLabVisible, setVoiceLabVisible] = useState(false);
+  const [contacts, setContacts] = useState<readonly BackendContact[]>([]);
+  const [contactsLoading, setContactsLoading] = useState(false);
 
   const handleCloseVault = useCallback(() => {
     setVaultMode('closed');
@@ -52,6 +76,121 @@ export default function App() {
     onForceCloseVault: handleCloseVault,
   });
 
+  const refreshContacts = useCallback(async () => {
+    if (!userId) {
+      return;
+    }
+    setContactsLoading(true);
+    try {
+      const items = await listContacts(settings.backendUrl, userId, deviceToken);
+      setContacts(items);
+    } catch {
+      // Keep last known list silently; never erase identity on 401.
+    } finally {
+      setContactsLoading(false);
+    }
+  }, [deviceToken, settings.backendUrl, userId]);
+
+  // Fetch live contacts only when the authentic Vault is opened.
+  useEffect(() => {
+    if (vaultMode === 'real' && userId) {
+      void refreshContacts();
+    }
+  }, [refreshContacts, userId, vaultMode]);
+
+  const handleAddPhoneContact = useCallback(
+    async (contact: { name: string; phone: string }): Promise<boolean> => {
+      if (!userId) {
+        return false;
+      }
+      try {
+        const created = await createPhoneContact(
+          settings.backendUrl,
+          userId,
+          contact,
+          deviceToken
+        );
+        setContacts((prev) => [...prev, created]);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [deviceToken, settings.backendUrl, userId]
+  );
+
+  const handleRemoveContact = useCallback(
+    async (contactId: string): Promise<void> => {
+      if (!userId) {
+        return;
+      }
+      try {
+        await deleteContact(settings.backendUrl, userId, contactId, deviceToken);
+        setContacts((prev) => prev.filter((item) => item.id !== contactId));
+      } catch {
+        // Ignore transient failure.
+      }
+    },
+    [deviceToken, settings.backendUrl, userId]
+  );
+
+  const handleCreateTelegramInvite = useCallback(async (): Promise<
+    string | null
+  > => {
+    try {
+      const invite = await createTelegramInvite(
+        settings.backendUrl,
+        deviceToken,
+        userId
+      );
+      return invite.deep_link || null;
+    } catch {
+      return null;
+    }
+  }, [deviceToken, settings.backendUrl, userId]);
+
+  const handleCreateGuardianInvite = useCallback(async (): Promise<
+    string | null
+  > => {
+    try {
+      const invite = await createGuardianInvite(
+        settings.backendUrl,
+        deviceToken
+      );
+      return invite.code || null;
+    } catch {
+      return null;
+    }
+  }, [deviceToken, settings.backendUrl]);
+
+  const handleAcceptGuardianInvite = useCallback(
+    async (code: string): Promise<{ ok: boolean; message: string }> => {
+      try {
+        const res = await acceptGuardianInvite(
+          settings.backendUrl,
+          code,
+          deviceToken
+        );
+        return {
+          ok: true,
+          message: `Vinculado con ${res.protected_alias}`,
+        };
+      } catch (err) {
+        if (err instanceof ApiHttpError) {
+          return {
+            ok: false,
+            message: formatGuardianInviteAcceptError(err.status),
+          };
+        }
+        return {
+          ok: false,
+          message: 'No se pudo aceptar la invitación. Revisa tu conexión.',
+        };
+      }
+    },
+    [deviceToken, settings.backendUrl]
+  );
+
   const {
     activeEmergencyId,
     chunksUploaded,
@@ -60,6 +199,8 @@ export default function App() {
     sendCoercionDuress,
   } = useEmergencyPipeline({
     settings,
+    userId,
+    deviceToken,
     pocketModeActive,
     onSilentPulse: handleSilentPulse,
   });
@@ -118,37 +259,15 @@ export default function App() {
   );
 
   useVoiceKeywordDetector({
-    enabled:
-      isProtectedMode &&
-      settings.masterOn &&
-      settings.voiceOn &&
-      !isSiAvailable(),
+    enabled: isProtectedMode && settings.masterOn && settings.voiceOn && !isSiAvailable(),
     keywords: settings.keywords,
     sensitivity: settings.sensitivity,
     onKeywordMatched: handleVoiceKeywordMatched,
   });
 
-  const handleSiActivation = useCallback((keyword: string) => {
-    void (async () => {
-      try {
-        // SI owns the microphone while listening; release it before the
-        // emergency pipeline starts recording ambient support chunks.
-        await si.stopListening();
-      } catch {
-        // Microphone already released or module unavailable.
-      }
-      await startEmergency({
-        triggerType: 'VOICE_KEYWORD',
-        confidence: 1,
-        coercionDetected: false,
-        matchedKeyword: keyword,
-      });
-    })();
-  }, [startEmergency]);
-
   useSiActivation({
-    enabled: isProtectedMode && settings.masterOn && settings.voiceOn && !activeEmergencyId,
-    onActivation: handleSiActivation,
+    enabled: isProtectedMode && settings.masterOn && settings.voiceOn && !activeEmergencyId && !!deviceToken,
+    onActivation: handleVoiceKeywordMatched,
   });
 
   const handleGuardianAlertReceived = useCallback(
@@ -162,16 +281,22 @@ export default function App() {
     [handleSilentPulse, settings.guardianAlertMode]
   );
 
+  const handleGuardianAlertResolved = useCallback(() => {
+    setGuardianViewerVisible(false);
+  }, []);
+
   const {
     connectionState: guardianWsState,
     activeAlert: guardianAlert,
     markAcknowledged,
     setAlarmActive,
   } = useGuardianSocket({
-    enabled: isGuardianMode,
+    enabled: isGuardianMode && Boolean(userId) && Boolean(deviceToken),
     backendUrl: settings.backendUrl,
-    userId: settings.userId,
+    userId: userId ?? '',
+    deviceToken,
     onAlertReceived: handleGuardianAlertReceived,
+    onAlertResolved: handleGuardianAlertResolved,
   });
 
   const handleAcknowledgeGuardian = useCallback(
@@ -180,14 +305,14 @@ export default function App() {
         await acknowledgeEmergency(
           settings.backendUrl,
           emergencyId,
-          settings.userId
+          deviceToken
         );
       } catch {
         // Optimistically reflect acknowledgement in UI during demo retries.
       }
       markAcknowledged();
     },
-    [markAcknowledged, settings.backendUrl, settings.userId]
+    [deviceToken, markAcknowledged, settings.backendUrl]
   );
 
   const handleToggleGuardianAlarm = useCallback(
@@ -197,14 +322,15 @@ export default function App() {
           settings.backendUrl,
           zoneId,
           activate ? 'ACTIVATE' : 'DEACTIVATE',
-          emergencyId
+          emergencyId,
+          deviceToken
         );
       } catch {
         // Keep local toggle responsive for demo fallback.
       }
       setAlarmActive(activate);
     },
-    [setAlarmActive, settings.backendUrl]
+    [deviceToken, setAlarmActive, settings.backendUrl]
   );
 
   const handleOpenRealVault = useCallback(() => {
@@ -246,9 +372,7 @@ export default function App() {
       ? 'light'
       : 'dark';
 
-  if (voiceLabVisible) {
-    return <VoiceLab allowListening={isProtectedMode && settings.masterOn && settings.voiceOn && !activeEmergencyId} onBack={() => setVoiceLabVisible(false)} />;
-  }
+  if (voiceLabVisible) return <VoiceLab allowListening={isProtectedMode && settings.masterOn && settings.voiceOn && !activeEmergencyId && !!deviceToken} onBack={() => setVoiceLabVisible(false)} />;
 
   return (
     <SafeAreaProvider>
@@ -267,8 +391,13 @@ export default function App() {
         />
       ) : (
         <VaultScreen
+          onOpenVoiceLab={() => setVoiceLabVisible(true)}
           mode={vaultMode}
           settings={settings}
+          userId={userId}
+          registrationState={registrationState}
+          contacts={contacts}
+          contactsLoading={contactsLoading}
           activeEmergencyId={activeEmergencyId}
           chunksUploaded={chunksUploaded}
           guardianWsState={guardianWsState}
@@ -276,14 +405,19 @@ export default function App() {
           onOpenGuardianViewer={() => setGuardianViewerVisible(true)}
           onClose={handleCloseVault}
           onUpdateSettings={updateSettings}
+          onSaveProfile={syncProfile}
+          onRetryRegistration={retryRegistration}
+          onRefreshContacts={refreshContacts}
+          onAddPhoneContact={handleAddPhoneContact}
+          onRemoveContact={handleRemoveContact}
+          onCreateTelegramInvite={handleCreateTelegramInvite}
+          onCreateGuardianInvite={handleCreateGuardianInvite}
+          onAcceptGuardianInvite={handleAcceptGuardianInvite}
           onAddKeyword={addKeyword}
           onRemoveKeyword={removeKeyword}
-          onAddContact={addContact}
-          onRemoveContact={removeContact}
           onTriggerManualTest={handleTriggerManualTest}
           onResolveRealEmergency={() => void resolveRealEmergency()}
           onActivatePocketMode={handleActivatePocketMode}
-          onOpenVoiceLab={() => setVoiceLabVisible(true)}
         />
       )}
       <GuardianViewerModal

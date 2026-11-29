@@ -8,16 +8,12 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.chromatap.app",
-      "infoPlist": {
-        "NSSpeechRecognitionUsageDescription": "ChromaTap usa comandos de voz locales en el dispositivo.",
-        "NSMicrophoneUsageDescription": "ChromaTap usa reconocimiento de voz local para accesibilidad."
-      }
+      "bundleIdentifier": "com.chromatap.app"
     },
     "android": {
       "package": "com.chromatap.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0A0E1A",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -30,11 +26,7 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MICROPHONE",
         "android.permission.FOREGROUND_SERVICE_LOCATION",
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.MODIFY_AUDIO_SETTINGS",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-        "android.permission.ACCESS_BACKGROUND_LOCATION",
-        "android.permission.RECEIVE_BOOT_COMPLETED"
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "web": {
@@ -62,13 +54,14 @@
           "microphonePermission": "ChromaTap usa reconocimiento de voz local para accesibilidad.",
           "speechRecognitionPermission": "ChromaTap usa comandos de voz locales en el dispositivo."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
+    "owner": "kurtarmendariz",
     "extra": {
       "eas": {
         "projectId": "44f08931-a357-4d33-bba3-f09d3c089127"
       }
-    },
-    "owner": "kurtarmendariz"
+    }
   }
 }

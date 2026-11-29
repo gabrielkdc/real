@@ -59,7 +59,7 @@ class SiService : Service() {
         try {
             val store = SecureStore(this)
             check(ProtectionRepository(store).config().voice) { "Ayuda por voz está desactivada" }
-            val profile = store.profile() ?: error("Primero registra tu voz")
+            val profileTemplates = store.profileTemplates() ?: error("Primero registra tu voz")
             engine = SiEngine(this)
             // Initialize both models before reporting that protection is listening.
             engine.embedding(FloatArray(16000) { 0.01f })
@@ -88,41 +88,50 @@ class SiService : Service() {
                 if (recognizer.acceptWaveForm(buffer, count)) {
                     val result = JSONObject(recognizer.result)
                     val words = result.optJSONArray("result")
-                    if (words != null) for (i in 0 until words.length()) {
-                        val word = words.getJSONObject(i)
-                        val keyword = word.optString("word")
-                        if (!VoiceCore.isKeyword(keyword)) continue
-                        // Vosk word timestamps remain absolute across endpoint results.
-                        val start = (word.getDouble("start") * 16000).toLong()
-                        val end = (word.getDouble("end") * 16000).toLong()
-                        if (start - lastActivation < 32000) continue
-                        lastActivation = start
-                        val fragment = try { ring.range(start.coerceAtLeast(0), end.coerceAtMost(ring.total)) }
-                            catch (_: IllegalArgumentException) { FloatArray(0) }
-                        val verificationEngine = checkNotNull(engine)
-                        verifier.execute {
-                        try {
-                        var score: Float? = null
-                        var reason = "voice_match"
-                        var quality = true
-                        try {
-                            val prepared = VoiceCore.prepare(fragment, 0.3f)
-                            score = VoiceCore.similarity(profile, verificationEngine.embedding(prepared))
-                        } catch (e: IllegalArgumentException) { quality = false; reason = "insufficient_audio" }
-                        val outcome = VoiceCore.classify(score, quality)
-                        if (quality && outcome == "doubtful") reason = "ambiguous_voice"
-                        if (outcome == "rejected") reason = "different_voice"
-                        val event = JSONObject().put("timestamp", System.currentTimeMillis()).put("outcome", outcome)
-                            .put("keyword", keyword)
-                            .put("similarity", score?.toDouble() ?: JSONObject.NULL).put("reason", reason)
-                            .put("experimental", true)
-                        if (!running || !ProtectionRepository(store).config().voice) return@execute
-                        store.log(event)
-                        SiRuntime.lastResult = event
-                        SiRuntime.lastVoice = event
-                        SiRuntime.emit("SiEvaluation", event)
-                        if (outcome == "confirmed") SiRuntime.emit("SiActivation", event)
-                        } catch (e: Exception) { if (running) fail(e.message ?: "Falló la verificación SI") }
+                    if (words != null && words.length() > 0) {
+                        val utteranceStart = (words.getJSONObject(0).getDouble("start") * 16000).toLong()
+                        val utteranceEnd = (words.getJSONObject(words.length() - 1).getDouble("end") * 16000).toLong()
+                        for (i in 0 until words.length()) {
+                            val word = words.getJSONObject(i)
+                            val keyword = word.optString("word")
+                            if (!VoiceCore.isKeyword(keyword)) continue
+                            // Vosk word timestamps remain absolute across endpoint results.
+                            val start = (word.getDouble("start") * 16000).toLong()
+                            val end = (word.getDouble("end") * 16000).toLong()
+                            if (start - lastActivation < 32000) continue
+                            lastActivation = start
+                            val fragment = VoiceCore.extractContextWindow(
+                                ring = ring,
+                                wordStart = start,
+                                wordEnd = end,
+                                utteranceStart = utteranceStart,
+                                utteranceEnd = utteranceEnd,
+                            )
+                            val verificationEngine = checkNotNull(engine)
+                            verifier.execute {
+                            try {
+                            var score: Float? = null
+                            var reason = "voice_match"
+                            var quality = true
+                            try {
+                                val prepared = VoiceCore.prepare(fragment, 0.16f)
+                                score = VoiceCore.bestSimilarity(profileTemplates, verificationEngine.embedding(prepared))
+                            } catch (e: IllegalArgumentException) { quality = false; reason = "insufficient_audio" }
+                            val outcome = VoiceCore.classify(score, quality)
+                            if (quality && outcome == "doubtful") reason = "ambiguous_voice"
+                            if (outcome == "rejected") reason = "different_voice"
+                            val event = JSONObject().put("timestamp", System.currentTimeMillis()).put("outcome", outcome)
+                                .put("keyword", keyword)
+                                .put("similarity", score?.toDouble() ?: JSONObject.NULL).put("reason", reason)
+                                .put("experimental", true)
+                            if (!running || !ProtectionRepository(store).config().voice) return@execute
+                            store.log(event)
+                            SiRuntime.lastResult = event
+                            SiRuntime.lastVoice = event
+                            SiRuntime.emit("SiEvaluation", event)
+                            if (outcome == "confirmed") SiRuntime.emit("SiActivation", event)
+                            } catch (e: Exception) { if (running) fail(e.message ?: "Falló la verificación SI") }
+                            }
                         }
                     }
                 }

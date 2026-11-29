@@ -6,6 +6,22 @@ import {events, getStatus, microphonePermission, prompts, si, type SiStatus} fro
 
 const initial: SiStatus = {state: 'stopped', message: 'Preparando tu espacio', hasProfile: false, enrolling: false, samples: 0, evaluations: []};
 const outcomeNames = {confirmed: 'Activación confirmada', rejected: 'Otra voz', doubtful: 'Voz no concluyente'};
+const reasonLabels: Record<string, string> = {
+  voice_match: 'Coincidencia de voz',
+  ambiguous_voice: 'Similitud intermedia',
+  different_voice: 'Perfil distinto',
+  insufficient_audio: 'Audio muy corto o bajo',
+};
+function formatEvaluationDetail(keyword: string | undefined, similarity: number | null | undefined, reason?: string) {
+  const parts = [`«${keyword ?? 'auxilio'}»`];
+  if (typeof similarity === 'number' && Number.isFinite(similarity)) {
+    parts.push(`${Math.round(similarity * 100)}%`);
+  }
+  if (reason && reasonLabels[reason]) {
+    parts.push(reasonLabels[reason]);
+  }
+  return parts.join(' · ');
+}
 
 export default function VoiceLab({onBack, onOpenProtections}: {onBack?: () => void; onOpenProtections?: () => void}) {
   const [status, setStatus] = useState(initial);
@@ -121,13 +137,13 @@ export default function VoiceLab({onBack, onOpenProtections}: {onBack?: () => vo
           </View></View>
           <Text accessibilityLiveRegion="polite" style={styles.micTitle}>{micLabel}</Text>
           <View style={styles.keywords}>{(status.keywords ?? ['auxilio', 'ayuda', 'detente']).map(word => <View key={word} style={styles.keyword}><Text style={styles.keywordText}>{word}</Text></View>)}</View>
-          {recent !== 'silent' && voice?.keyword ? <Text style={styles.detected}>Palabra detectada: «{voice.keyword}»</Text> : null}
+          {recent !== 'silent' && voice?.keyword ? <Text style={styles.detected}>Palabra detectada: {formatEvaluationDetail(voice.keyword, voice.similarity, voice.reason)}</Text> : null}
           <Text style={styles.bodyCenter}>{active ? 'Di cualquiera de estas palabras y deja una pausa. Solo entonces comparamos la voz.' : status.state === 'starting' ? 'Preparando el micrófono. Espera un momento.' : 'Activa el micrófono para comenzar la prueba.'}</Text>
           <Button disabled={!voiceEnabled || busy || status.state === 'starting'} title={!voiceEnabled ? 'Voz desactivada en Mis protecciones' : active ? 'Detener escucha' : 'Activar escucha'} onPress={() => execute(async () => { if (active) { await si.stopListening(); } else { await microphonePermission(); await si.startListening(); } })} />
           <View style={styles.legend}>{[['#22C55E', 'Coincide'], ['#EF4444', 'Otra voz'], ['#F59E0B', 'Dudosa']].map(([color, label]) => <View key={label} style={styles.legendItem}><View style={[styles.legendDot, {backgroundColor: color}]} /><Text style={styles.muted}>{label}</Text></View>)}</View>
         </View>
         <View style={styles.tip}><Text style={styles.tipTitle}>¿Lo probamos entre dos?</Text><Text style={styles.muted}>Conserva tu perfil y túrnense diciendo la misma palabra clave. No vuelvas a registrar la voz al cambiar de persona.</Text></View>
-        {status.evaluations.length ? <View style={styles.history}><Text style={styles.cardLabel}>ÚLTIMAS PRUEBAS</Text>{[...status.evaluations].reverse().slice(0, 5).map((item, i) => <View key={`${item.timestamp}-${i}`} style={styles.evaluation}><View style={styles.grow}><Text style={styles.itemTitle}>{outcomeNames[item.outcome]}</Text><Text style={styles.muted}>«{item.keyword ?? 'auxilio'}»</Text><Text style={styles.muted}>{new Date(item.timestamp).toLocaleString('es-MX')}</Text></View><Text style={styles.resultIcon}>{item.outcome === 'confirmed' ? '✓' : item.outcome === 'rejected' ? '×' : '?'}</Text></View>)}</View> : null}
+        {status.evaluations.length ? <View style={styles.history}><Text style={styles.cardLabel}>ÚLTIMAS PRUEBAS</Text>{[...status.evaluations].reverse().slice(0, 5).map((item, i) => <View key={`${item.timestamp}-${i}`} style={styles.evaluation}><View style={styles.grow}><Text style={styles.itemTitle}>{outcomeNames[item.outcome]}</Text><Text style={styles.muted}>{formatEvaluationDetail(item.keyword, item.similarity, item.reason)}</Text><Text style={styles.muted}>{new Date(item.timestamp).toLocaleString('es-MX')}</Text></View><Text style={styles.resultIcon}>{item.outcome === 'confirmed' ? '✓' : item.outcome === 'rejected' ? '×' : '?'}</Text></View>)}</View> : null}
         <Button secondary disabled={busy || status.state === 'starting'} title="Volver a registrar mi voz" onPress={begin} />
         <Pressable accessibilityRole="button" disabled={busy} style={styles.delete} onPress={() => Alert.alert('Eliminar perfil', 'La escucha se detendrá y se borrarán el perfil y las evaluaciones de este celular.', [{text: 'Conservar', style: 'cancel'}, {text: 'Eliminar', style: 'destructive', onPress: () => execute(() => si.deleteProfile())}])}><Text style={styles.deleteText}>Eliminar perfil y resultados</Text></Pressable>
       </>}

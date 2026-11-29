@@ -47,18 +47,38 @@ class SecureStore(context: Context, namespace: String = "si") {
         AtomicFile(File(directory, "profile")).delete()
         AtomicFile(File(directory, "evaluations")).delete()
     }
+    private fun parseVector(array: JSONArray): FloatArray {
+        require(array.length() == VoiceCore.EMBEDDING_SIZE) { "Perfil de voz incompatible; vuelve a registrarlo" }
+        return VoiceCore.normalize(FloatArray(array.length()) { array.getDouble(it).toFloat() })
+    }
     fun profile(): FloatArray? {
         val json = read("profile")?.let(::JSONObject) ?: return null
         require(json.getString("model") == VoiceCore.MODEL) { "Vuelve a registrar tu voz: modelo incompatible" }
-        val vector = json.getJSONArray("vector")
-        require(vector.length() == VoiceCore.EMBEDDING_SIZE) { "Perfil de voz incompatible; vuelve a registrarlo" }
-        return VoiceCore.normalize(FloatArray(vector.length()) { vector.getDouble(it).toFloat() })
+        return parseVector(json.getJSONArray("vector"))
     }
-    fun saveProfile(vector: FloatArray) {
+    fun profileTemplates(): List<FloatArray>? {
+        val json = read("profile")?.let(::JSONObject) ?: return null
+        require(json.getString("model") == VoiceCore.MODEL) { "Vuelve a registrar tu voz: modelo incompatible" }
+        val primary = parseVector(json.getJSONArray("vector"))
+        val rawTemplates = json.optJSONArray("templates") ?: return listOf(primary)
+        if (rawTemplates.length() == 0) return listOf(primary)
+        return List(rawTemplates.length()) { i -> parseVector(rawTemplates.getJSONArray(i)) }
+    }
+    fun saveProfile(vector: FloatArray, templates: List<FloatArray> = emptyList()) {
         require(vector.size == VoiceCore.EMBEDDING_SIZE) { "Vector de voz incompatible" }
-        write("profile", JSONObject()
-        .put("model", VoiceCore.MODEL).put("createdAt", System.currentTimeMillis())
-        .put("vector", JSONArray(VoiceCore.normalize(vector).toList())).toString())
+        val payload = JSONObject()
+            .put("model", VoiceCore.MODEL)
+            .put("createdAt", System.currentTimeMillis())
+            .put("vector", JSONArray(VoiceCore.normalize(vector).toList()))
+        if (templates.isNotEmpty()) {
+            val array = JSONArray()
+            templates.forEach { t ->
+                require(t.size == VoiceCore.EMBEDDING_SIZE) { "Plantilla de voz incompatible" }
+                array.put(JSONArray(VoiceCore.normalize(t).toList()))
+            }
+            payload.put("templates", array)
+        }
+        write("profile", payload.toString())
     }
     @Synchronized fun log(result: JSONObject) {
         val previous = JSONArray(read("evaluations") ?: "[]")

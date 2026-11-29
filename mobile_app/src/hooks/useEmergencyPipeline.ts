@@ -11,7 +11,9 @@ import { File } from 'expo-file-system';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ApiHttpError,
   buildTriggerPayload,
+  isTerminalUploadStatus,
   resolveEmergency,
   sendTelemetry,
   triggerEmergency,
@@ -19,7 +21,6 @@ import {
   type LocationSnapshot,
 } from '../services/api';
 import type { AppSettings, SilentTriggerType } from '../types/app';
-import { prepareDevice } from '../services/deviceSetup';
 import { isSiAvailable, si } from '../si/si';
 
 const TELEMETRY_INTERVAL_MS = 5000;
@@ -63,6 +64,8 @@ export interface EmergencyTriggerInput {
 
 interface UseEmergencyPipelineOptions {
   readonly settings: AppSettings;
+  readonly userId: string | null;
+  readonly deviceToken: string | null;
   readonly pocketModeActive: boolean;
   readonly onSilentPulse: () => void;
 }
@@ -131,15 +134,15 @@ function sleep(ms: number): Promise<void> {
 
 /**
  * Silent end-to-end emergency pipeline (Protected Mode):
- * - Calls POST /api/v1/emergencies/trigger with GPS + battery + sensor summary.
- * - Streams GPS + battery telemetry every 5 s while active.
- * - Records rolling 2.5 s .m4a mono chunks (strictly sendonly), uploads each
- *   to POST /audio-chunks, and deletes the temporary local file immediately.
- * - Supports real resolution (is_duress: false) and coercion duress (is_duress: true)
- *   which silently keeps telemetry and audio streaming active.
+ * - Authenticates every request with Authorization: Bearer <deviceToken>.
+ * - Never persists or exposes ephemeral_token on the protected phone.
+ * - Stops retrying uploads on terminal HTTP statuses (403, 409, 410, 413).
+ * - Never deletes stored identity on HTTP 401.
  */
 export function useEmergencyPipeline({
   settings,
+  userId,
+  deviceToken,
   pocketModeActive,
   onSilentPulse,
 }: UseEmergencyPipelineOptions) {
@@ -152,6 +155,12 @@ export function useEmergencyPipeline({
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+
+  const deviceTokenRef = useRef(deviceToken);
+  deviceTokenRef.current = deviceToken;
 
   const pocketModeRef = useRef(pocketModeActive);
   pocketModeRef.current = pocketModeActive;
@@ -195,15 +204,27 @@ export function useEmergencyPipeline({
         return;
       }
 
-      sendTelemetry(currentSettings.backendUrl, emergencyId, {
-        lat: location.lat,
-        lng: location.lng,
-        accuracy_m: location.accuracy_m,
-        battery_pct: batteryPct,
-        recorded_at: new Date().toISOString(),
-      }).catch(() => {
-        // Silent retry on next 5s tick; never surface errors on the victim screen.
-      });
+      try {
+        await sendTelemetry(
+          currentSettings.backendUrl,
+          emergencyId,
+          {
+            lat: location.lat,
+            lng: location.lng,
+            accuracy_m: location.accuracy_m,
+            battery_pct: batteryPct,
+            recorded_at: new Date().toISOString(),
+          },
+          deviceTokenRef.current
+        );
+      } catch (err) {
+        if (err instanceof ApiHttpError && isTerminalUploadStatus(err.status)) {
+          if (telemetryTimerRef.current) {
+            clearInterval(telemetryTimerRef.current);
+            telemetryTimerRef.current = null;
+          }
+        }
+      }
     }, TELEMETRY_INTERVAL_MS);
   }, []);
 
@@ -254,15 +275,23 @@ export function useEmergencyPipeline({
           chunkUri = recorder.uri;
 
           if (chunkUri) {
-            await uploadAudioChunk(currentSettings.backendUrl, emergencyId, {
-              uri: chunkUri,
-              seq,
-              durationMs: AUDIO_CHUNK_DURATION_MS,
-            });
+            await uploadAudioChunk(
+              currentSettings.backendUrl,
+              emergencyId,
+              {
+                uri: chunkUri,
+                seq,
+                durationMs: AUDIO_CHUNK_DURATION_MS,
+              },
+              deviceTokenRef.current
+            );
             setChunksUploaded((count) => count + 1);
           }
-        } catch {
-          // Never interrupt the loop or show alerts if a single upload fails.
+        } catch (err) {
+          if (err instanceof ApiHttpError && isTerminalUploadStatus(err.status)) {
+            audioLoopActiveRef.current = false;
+            break;
+          }
         } finally {
           // Non-negotiable Edge-First rule: delete local temp audio immediately.
           deleteLocalFileSafe(chunkUri);
@@ -279,7 +308,6 @@ export function useEmergencyPipeline({
       const currentSettings = settingsRef.current;
       if (isSiAvailable()) await si.stopListening().catch(() => {});
 
-      // Subtle micro-pulse on the ChromaTap• dot only (zero footprint).
       onSilentPulse();
 
       const [location, batteryPct] = await Promise.all([
@@ -288,6 +316,7 @@ export function useEmergencyPipeline({
       ]);
 
       const payload = buildTriggerPayload({
+        userId: userIdRef.current,
         settings: currentSettings,
         triggerType: input.triggerType,
         confidence: input.confidence,
@@ -303,14 +332,13 @@ export function useEmergencyPipeline({
 
       let emergencyId = activeIdRef.current;
       try {
-        await prepareDevice(currentSettings);
         const created = await triggerEmergency(
           currentSettings.backendUrl,
-          payload
+          payload,
+          deviceTokenRef.current
         );
         emergencyId = created.emergency_id;
       } catch {
-        // Keep a local fallback ID so UI state reflects active status in Vault even offline.
         emergencyId = emergencyId ?? `emg_offline_${Date.now()}`;
       }
 
@@ -326,9 +354,6 @@ export function useEmergencyPipeline({
     [onSilentPulse, startAudioChunkLoop, startTelemetryLoop]
   );
 
-  /**
-   * Real cancellation from the authentic Vault (is_duress: false).
-   */
   const resolveRealEmergency = useCallback(async () => {
     const emergencyId = activeIdRef.current;
     stopBackgroundLoops();
@@ -340,18 +365,17 @@ export function useEmergencyPipeline({
     }
 
     try {
-      await resolveEmergency(settingsRef.current.backendUrl, emergencyId, false);
+      await resolveEmergency(
+        settingsRef.current.backendUrl,
+        emergencyId,
+        false,
+        deviceTokenRef.current
+      );
     } catch {
-      // Ignore network errors on resolve.
+      // Ignore network errors on resolve; never delete identity on 401.
     }
   }, [stopBackgroundLoops]);
 
-  /**
-   * Coercion / Duress sequence (4 -> 2 -> 3 -> 1):
-   * - If an emergency is already active, notifies backend with is_duress: true
-   *   while keeping GPS + audio streaming silently.
-   * - Otherwise opens a new coercion-flagged emergency immediately.
-   */
   const sendCoercionDuress = useCallback(async () => {
     const existingId = activeIdRef.current;
     if (existingId && !existingId.startsWith('emg_offline_')) {
@@ -360,7 +384,8 @@ export function useEmergencyPipeline({
         await resolveEmergency(
           settingsRef.current.backendUrl,
           existingId,
-          true
+          true,
+          deviceTokenRef.current
         );
       } catch {
         // Silent failure; streaming continues uninterrupted.

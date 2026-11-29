@@ -479,7 +479,7 @@ export function VaultScreen({
                 <Text style={styles.rowTitle}>Modo Bolsillo (OLED)</Text>
                 <Text style={styles.rowDesc}>
                   Pantalla negra al mínimo brillo para mantener sensores activos
-                  (doble toque para salir)
+                  (mantén presionado 1.5 s para salir)
                 </Text>
               </View>
               <Pressable

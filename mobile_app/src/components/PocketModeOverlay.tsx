@@ -3,11 +3,11 @@ import {
   activateKeepAwakeAsync,
   deactivateKeepAwake,
 } from 'expo-keep-awake';
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 const KEEP_AWAKE_TAG = 'chromatap-pocket-mode';
-const DOUBLE_TAP_WINDOW_MS = 380;
+const EXIT_LONG_PRESS_MS = 1500;
 
 interface PocketModeOverlayProps {
   readonly visible: boolean;
@@ -18,11 +18,10 @@ interface PocketModeOverlayProps {
  * Tier-1 Expo Go Pocket Mode:
  * Renders a 100% pure-black OLED overlay, dims brightness to minimum,
  * and keeps the screen/JS thread awake so accelerometer DSP keeps running in a pocket.
- * Double-tap anywhere to return to ChromaTap.
+ * Hold anywhere for 1.5s to return to ChromaTap (prevents rhythmic pocket taps from exiting).
  */
 export function PocketModeOverlay({ visible, onExit }: PocketModeOverlayProps) {
   const previousBrightnessRef = useRef<number | null>(null);
-  const lastTapMsRef = useRef(0);
 
   useEffect(() => {
     if (!visible) {
@@ -60,16 +59,6 @@ export function PocketModeOverlay({ visible, onExit }: PocketModeOverlayProps) {
     };
   }, [visible]);
 
-  const handlePress = useCallback(() => {
-    const now = Date.now();
-    if (now - lastTapMsRef.current <= DOUBLE_TAP_WINDOW_MS) {
-      lastTapMsRef.current = 0;
-      onExit();
-      return;
-    }
-    lastTapMsRef.current = now;
-  }, [onExit]);
-
   if (!visible) {
     return null;
   }
@@ -77,8 +66,9 @@ export function PocketModeOverlay({ visible, onExit }: PocketModeOverlayProps) {
   return (
     <Pressable
       style={[StyleSheet.absoluteFill, styles.overlay]}
-      onPress={handlePress}
-      accessibilityLabel="Modo bolsillo activo. Toca dos veces para salir."
+      onLongPress={onExit}
+      delayLongPress={EXIT_LONG_PRESS_MS}
+      accessibilityLabel="Modo bolsillo activo. Mantén presionado 1.5 segundos para salir."
     >
       <View style={styles.hintWrap}>
         <Text style={styles.hintText}>··</Text>
